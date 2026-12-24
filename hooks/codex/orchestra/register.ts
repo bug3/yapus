@@ -9,6 +9,8 @@ import { context, deny, isActive } from '../session/run-hook.ts';
 import { writeRecord } from '../../shared/files/write-record.ts';
 import { nativeAgent } from '../package/agents/native-agent.ts';
 import { CAPACITY } from './jobs/ledger.ts';
+import { hybridRules } from './hybrid/hybrid-rules.ts';
+import { type SessionEnv, sessionEnv } from './hybrid/session-env.ts';
 import { admitNative, isNative } from './native-role.ts';
 
 const PREFIX = 'mcp__yapus_orchestra__';
@@ -34,6 +36,8 @@ export interface Invocation {
   readonly model: string;
   readonly effort: string;
   readonly desktopCli?: string;
+  // What a Claude task takes from the session's environment, on the start of one alone.
+  readonly claudeEnv?: SessionEnv;
   readonly mode: string;
   readonly env: NodeJS.ProcessEnv;
 }
@@ -82,6 +86,7 @@ export function register(hook: Hook): Fields | undefined {
       'Under workspace-write a land command writes .git and asks for approval. Report a refusal.',
       'Use the status skill to run a named check. Use original MCP approvals for other tools.',
       'Only an independent APPROVE on the current diff counts. Do not expose prior conversations.',
+      ...hybridRules(hook.env, hook.session),
     ].join('\n'));
   }
 
@@ -128,6 +133,7 @@ export function register(hook: Hook): Fields | undefined {
     ...tool === `${ PREFIX }reconnect` ? { transcript } : {},
     model: field(input, 'model'),
     desktopCli: hook.env.CODEX_APP_RUNTIME_CLI_PATH,
+    ...input.tool_input.role === 'claude' ? { claudeEnv: sessionEnv(hook.env) } : {},
   };
 
   writeRecord(join(runtime, 'orchestra', 'calls', hash(call)), registered);
@@ -177,13 +183,14 @@ export function invocation(params: Fields, env: NodeJS.ProcessEnv): Invocation {
 
   // The desktop exports its executable to hooks, but not to the stdio server.
   // Only the matching hook registration can supply it, never tool arguments.
-  const { desktopCli } = request;
+  const { desktopCli, claudeEnv } = request;
 
   return {
     args, name, session, call, initial, runtime, plugin, env: home,
     ...typeof request.transcript === 'string' ? { transcript: request.transcript } : {},
     ...typeof desktopCli === 'string' && isAbsolute(desktopCli)
       && ['codex', 'codex.exe'].includes(basename(desktopCli)) ? { desktopCli } : {},
+    ...isRecord(claudeEnv) ? { claudeEnv: sessionEnv(claudeEnv) } : {},
     profile: field(request, 'profile'), model: field(turn, 'model'),
     effort: field(turn, 'reasoning_effort'), mode: field(turn, 'sandbox_mode'),
   };

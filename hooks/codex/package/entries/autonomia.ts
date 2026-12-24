@@ -1,4 +1,4 @@
-import { readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { readNote } from '../../autonomia/afk/read-note.ts';
 import type { Entry } from '../entries.ts';
@@ -17,9 +17,31 @@ const GUARD = {
 // or report binding changes, before a local id can be shown as permanent.
 export function adaptAutonomia(root: string): void {
   const programs = join(root, PROGRAMS);
+  const places = join(root, 'hooks/claude/shared/hybrid/places');
+
+  mkdirSync(places, { recursive: true });
+  writeFileSync(join(places, 'run.md'), 'While such a step runs and a part is left on files '
+    + 'that no plan slice names and nobody changes, use Orchestra start with role claude, '
+    + 'use hands and its paths. Review its proposal before applying and testing it.');
+  writeFileSync(join(places, 'direction.md'), '- Unless one still runs, use Orchestra start with '
+    + 'role claude, use companion. Give goals, progress and blockers without private logs. '
+    + 'Continue the direction check without waiting for the answer.');
+  adapt(join(programs, 'command/get-outcome.ts'), [
+    ["getHybridLines(target, 'run')",
+      "handover.nestedSessions ? getHybridLines(target, 'run') : ''"],
+  ]);
+  adapt(join(programs, 'stop/nudge/get-nudge.ts'), [
+    ["getHybridLines(runStop.target, 'direction')",
+      "state.nestedSessions ? getHybridLines(runStop.target, 'direction') : ''"],
+  ]);
 
   adapt(join(programs, 'command/run.md'), [
     ['# /afk run\n', `# /afk run\n\n${ readNote() }`],
+  ]);
+  // Claude's usage window cannot tell Codex how much of its own account remains.
+  adapt(join(programs, 'stop/main.ts'), [
+    ["import { runClaude } from '../limit/read-weekly-limit.ts';\n", ''],
+    ['    readLimit: runClaude,\n', ''],
   ]);
   // Only the command knows which indexed run it actually restored.
   adapt(join(programs, 'command/words/get-word-outcome.ts'), [

@@ -2,7 +2,7 @@ These Codex rules take precedence over the run instructions below, including aft
 
 - `Bash` is the shell tool, and `/afk` is `$autonomia:afk`.
 - The shell tool has no `run_in_background`, and the Stop hook does not see a command or an orchestra job that still runs. Before you end your turn, wait for each one whose result the finish list needs.
-- Skip `record limit` and `claude -p /usage`. Codex turns off nested Claude sessions for the run. The start program can still check `claude auth status`. Say the weekly limit is unavailable at the start and end.
+- Skip `record limit` and `claude -p /usage`. Say the Codex weekly limit is unavailable at the start and end. Respect `--no-nested` and the Claude subscription check for nested sessions.
 - Write the person's goals in `finish.json`. Skip `record judge R0` and record revision 0 with `record revise` without waiting for a verdict. Keep the goals through every revision.
 - Skip the Claude Code judge launches for revisions `R<n>`, direction reviews `D<n>` and finish items `F<n>`, including launches printed by `record revise`. No hook on Codex records the verdict of `orchestra:diff-reviewer`. No judge can run past the launch limit. The programs can still write judge rows and diffs. Do not wait for their verdicts. The report leaves the goals unverified.
 - Use a command check where one can check the item. For an unjudged review item the Stop hook records an ask. Continue work that does not need the answer, and name the question when you stop.

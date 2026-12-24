@@ -1,6 +1,6 @@
-import { createHash } from 'node:crypto';
 import { existsSync, lstatSync, readFileSync, realpathSync, type Stats } from 'node:fs';
 import { dirname, join } from 'node:path';
+import { hashText } from '../../../shared/files/hash-text.ts';
 import { validPath } from '../../session/valid-path.ts';
 import { isPrivatePath } from '../review/is-private-path.ts';
 import type { Change } from '../review/read-change.ts';
@@ -82,8 +82,12 @@ export function sources(cwd: string, paths: unknown, canCreate = false): Snapsho
     return canCreate && (info.mode & EXECUTABLE) !== 0
       ? { path, text, executable: true } : { path, text };
   });
-  const text = JSON.stringify(files);
 
-  return { paths: files.map((file) => file.path), text, files,
-    tree: createHash('sha256').update(text).digest('hex') };
+  return { paths: files.map((file) => file.path), text: JSON.stringify(files), files,
+    tree: sourceTree(files) };
+}
+
+// The digest a job keeps of the files its worker read.
+export function sourceTree(files: readonly object[]): string {
+  return hashText(JSON.stringify(files));
 }

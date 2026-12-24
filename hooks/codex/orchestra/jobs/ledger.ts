@@ -9,6 +9,7 @@ import { readRecord } from '../../../shared/files/read-record.ts';
 import { writeRecord } from '../../../shared/files/write-record.ts';
 import { withLock } from '../../../shared/files/with-lock.ts';
 import type { Selection } from '../roles/select-worker.ts';
+import type { Use } from '../hybrid/uses.ts';
 import type { Folder, Landing } from '../worker/job-folder.ts';
 
 export const CAPACITY = 4;
@@ -26,6 +27,7 @@ export const NATIVE_ROLE = 'mcp-operator';
 type Recorded = Folder & Partial<Landing>;
 
 interface Request {
+  readonly use?: Use;
   readonly selection?: Selection;
   readonly slot?: WorkSlot;
   readonly paths?: readonly string[];
@@ -50,6 +52,9 @@ interface Replacement {
 }
 
 interface Change {
+  readonly transmit?: () => void;
+  readonly sent?: true;
+  readonly proposalFolder?: string;
   readonly state: 'running' | 'completed' | 'failed' | 'cancelled' | 'unknown';
   readonly generation: number;
   readonly text?: string;
@@ -63,6 +68,8 @@ interface Change {
 }
 
 export interface Job extends Request {
+  readonly sent?: true;
+  readonly proposalFolder?: string;
   readonly id: string;
   readonly state: 'reserved' | Change['state'];
   // Native children are identified by thread, never by the short-lived hook process.
@@ -137,6 +144,11 @@ function isNativeRoute({ route, role }: {
   return route === 'native' || (route === undefined && role === NATIVE_ROLE);
 }
 
+function isRefund(job: unknown): job is Job {
+  return isJob(job) && (job.state === 'failed'
+    || (job.state === 'cancelled' && job.role === 'claude' && job.sent !== true));
+}
+
 function readLedger(directory: string): Saved {
   const file = ledger(directory);
 
@@ -148,10 +160,10 @@ function readLedger(directory: string): Saved {
   const { failedStarts, refund } = saved;
 
   if (saved.format !== 1 || !Array.isArray(saved.jobs) || !saved.jobs.every(isJob)
-    || (refund !== undefined && (!isJob(refund) || refund.state !== 'failed'
+    || (refund !== undefined && (!isRefund(refund)
       || !saved.jobs.some((job) => job.id === refund.id && job.state === 'reserved')))
     || (failedStarts !== undefined && (!Array.isArray(failedStarts)
-      || !failedStarts.every((job: unknown) => isJob(job) && job.state === 'failed')))
+      || !failedStarts.every(isRefund)))
     || typeof saved.denied !== 'number' || typeof saved.repeats !== 'number') {
     throw new Error('Invalid Orchestra ledger. Reconcile before launching');
   }
@@ -269,7 +281,8 @@ export function reserve(directory: string, request: Request): Admission {
     const limit = slot === undefined ? request.limit : Math.min(request.limit,
       jobs.length + (workRecord(slot.store, slot.id).remaining ?? 0));
     const isFull = jobs.length >= limit;
-    const isWriter = request.role === 'builder' || request.role === 'finisher';
+    const isWriter = request.role === 'builder' || request.role === 'finisher'
+      || request.use === 'hands';
     const hasOverlap = isWriter && jobs.some((job) => isPending(job)
       && job.paths?.some((path) => request.paths?.includes(path) === true) === true);
 
@@ -330,7 +343,8 @@ export function settle(directory: string, id: string, change: Change): boolean {
     const saved = recover(directory, current);
 
     if (current.refund?.id === id) {
-      return change.state === 'failed' && change.generation === current.refund.generation;
+      return change.state === current.refund.state
+        && change.generation === current.refund.generation;
     }
 
     const old = saved.jobs.find((job) => job.id === id);
@@ -348,9 +362,16 @@ export function settle(directory: string, id: string, change: Change): boolean {
       return false;
     }
 
-    const updated = { ...old, ...change, updated: Date.now() };
+    const { transmit, ...fields } = change;
 
-    if (old.slot !== undefined && old.state === 'reserved' && change.state === 'failed') {
+    if (change.state !== 'running') {
+      transmit?.();
+    }
+
+    const updated = { ...old, ...fields, updated: Date.now() };
+
+    if ((old.slot !== undefined || old.role === 'claude')
+      && old.state === 'reserved' && isRefund(updated)) {
       return refundStart(directory, saved, updated) !== undefined;
     }
 
@@ -363,6 +384,17 @@ export function settle(directory: string, id: string, change: Change): boolean {
     const jobs = saved.jobs.map((job) => job.id === id ? updated : job);
 
     writeRecord(ledger(directory), { ...saved, jobs });
+
+    // Persist the charge first. A refusal before sending restores the reservation.
+    if (change.state === 'running' && transmit !== undefined) {
+      try {
+        transmit();
+      } catch (error) {
+        writeRecord(ledger(directory), saved);
+
+        throw error;
+      }
+    }
 
     return true;
   });
@@ -410,17 +442,24 @@ function refundStart(root: string, saved: Saved, failed: Job): Saved | undefined
   const { id } = failed;
   const job = saved.jobs.find((entry) => entry.id === id);
 
-  if (job?.slot === undefined) {
+  if (job === undefined) {
     return undefined;
   }
 
   const { pid, slot } = job;
-  const directory = workDirectory(slot.store);
   const retired = {
     format: saved.format, denied: saved.denied, repeats: saved.repeats,
     jobs: saved.jobs.filter((entry) => entry.id !== id),
     failedStarts: [...saved.failedStarts ?? [], failed],
   };
+
+  if (slot === undefined) {
+    writeRecord(ledger(root), retired);
+
+    return retired;
+  }
+
+  const directory = workDirectory(slot.store);
 
   return withLock(directory, () => {
     const work = workRecord(slot.store, slot.id);

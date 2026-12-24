@@ -4,7 +4,6 @@ import { join } from 'node:path';
 import { test, type TestContext } from 'node:test';
 import { afkPlaces } from '../../../../hooks/codex/autonomia/afk/afk-places.ts';
 import { markRepository } from '../../../../hooks/codex/autonomia/afk/mark-repository.ts';
-import { answerStop } from '../../../../hooks/codex/autonomia/afk/stop/answer-stop.ts';
 import { ledger, reserve } from '../../../../hooks/codex/orchestra/jobs/ledger.ts';
 import type { Hook } from '../../../../hooks/codex/session/read-hook.ts';
 import {
@@ -34,6 +33,7 @@ import {
 import { makeTempDir } from '../../../helpers/make-temp-dir.ts';
 import { makeTempFiles } from '../../../helpers/make-temp-repo.ts';
 import { runGit } from '../../../helpers/run-git.ts';
+import { answerStop } from './helpers/make-place.ts';
 
 const SESSION = 'codex-session';
 const HOUR_MS = 60 * 60 * 1000;
@@ -328,7 +328,7 @@ test('asks once on an unjudged review and lets the next stop wait', (t) => {
     ['revision', 'ask']);
 });
 
-test('skips the end reading in a run started before Codex turned nested sessions off', (t) => {
+test('skips the end reading while nested sessions are allowed', (t) => {
   const codexRun = makeCodexRun(t);
   const { hook, run } = codexRun;
   const bin = makeTempDir(t);

@@ -34,6 +34,8 @@ type StateFile =
   | { readonly kind: 'loaded'; readonly path: string; readonly fields: Fields & RunFields };
 
 interface RunFields {
+  readonly nestedSessions: boolean;
+  readonly billing: { readonly authMethod: string; readonly apiProvider: string };
   readonly runId: string;
   readonly runDirectory: string;
   readonly projectRoot: string;
@@ -52,13 +54,28 @@ export function readSessionRun(stateDir: string, session: string): SessionRunSta
   return describeRun(readStateFile(stateDir, session));
 }
 
+// A Claude job needs both the run's permission and its own fresh sign-in check.
+export function allowsClaude(stateDir: string, session: string): boolean {
+  const file = readStateFile(stateDir, session);
+
+  if (file.kind !== 'loaded') {
+    return file.kind === 'none';
+  }
+
+  const { fields } = file;
+
+  return typeof fields.endedAt === 'string' || (fields.nestedSessions
+    && fields.billing.authMethod === 'claude.ai' && fields.billing.apiProvider === 'firstParty'
+    && Date.now() < Date.parse(fields.deadline));
+}
+
 // The imported record program writes its model rows here, inside the run.
 function localDecisions(runDirectory: string): string {
   return join(runDirectory, 'decisions');
 }
 
 // Before handing a command to the shell, including for a run resumed after
-// an upgrade, keep nested sessions off and the record program's writes local.
+// an upgrade, keep the record program's writes local.
 export function prepareRun(stateDir: string, session: string): SessionRunState {
   return withPreparedRun(stateDir, session, (state) => state);
 }
@@ -85,8 +102,8 @@ export function prepareLockedRun(stateDir: string, session: string): SessionRunS
   if (file.kind === 'loaded' && state.kind === 'active') {
     const recordDirectory = localDecisions(state.run.runDirectory);
 
-    if (file.fields.nestedSessions === true || file.fields.recordDirectory !== recordDirectory) {
-      writeRecord(file.path, { ...file.fields, nestedSessions: false, recordDirectory });
+    if (file.fields.recordDirectory !== recordDirectory) {
+      writeRecord(file.path, { ...file.fields, recordDirectory });
     }
   }
 

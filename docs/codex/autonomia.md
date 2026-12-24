@@ -9,6 +9,7 @@
 | --- | --- |
 | `$autonomia:afk <text>` | a run, as `/afk <text>` starts one |
 | `--hours <n>` after `$autonomia:afk`, before the text | a time limit of `n` hours, as in Claude Code |
+| `--no-nested` | no nested Claude sessions, including hybrid tasks |
 | `--api-steps <n>` after `$autonomia:afk`, before the text | the first `n` commands that name an API key let through, as in Claude Code; on an account that is not a ChatGPT sign-in, needed for a start |
 | `$autonomia:afk status` | the session's run shown; starts nothing |
 | `$autonomia:afk off` | the run ended, with its report |
@@ -51,7 +52,7 @@ For a sandboxed run through `codex exec`, use `--sandbox workspace-write`. Under
 - The guard can refuse `mcp__yapus_orchestra__start` and `mcp__yapus_orchestra__result` even in an interactive session. The main agent continues permitted work in the same session, records an ask for items that need a worker or independent review and names the rows that wait.
 - The hook accepts `[$autonomia:afk](...)` at the start of a prompt when the link points to `skills/afk/SKILL.md` under the plugin root. No one has verified that the desktop skill picker sends this form.
 - When the Stop hook blocks a stop, its message can tell the main agent to run the finish check. In the `workspace-write` sandbox, that check fails at `git add -A` because `.git` is read-only. The Stop hook runs its own check to decide whether the finish list passes.
-- Codex skips `record limit` and the end reading by `claude -p /usage`. It supplies `--no-nested` at the start, so the guard skips nested Claude sessions too. For a run started before this change, the next tool call or Stop turns them off. The start program still checks `claude auth status` when Claude is installed.
+- Codex skips the weekly usage readings. Nested Claude sessions require a subscription at handover. A run keeps its `--no-nested` choice. In [hybrid mode](#hybrid-mode) the guard checks each selected file and each path in a hunt. Orchestra verifies the subscription again before sending the brief. You can still read or cancel a Claude job after switching hybrid off.
 - No hook on Codex records a verdict from `orchestra:diff-reviewer`. Codex skips the start check `R0`, revision judges `R<n>`, direction judges `D<n>` and finish judges `F<n>`. No judge gets launches past the limit. The imported programs can still write a judge row and a diff or print a launch. A request without a verdict stays unanswered in the report. A run can finish with its goals unverified.
 - When a `review` item has no verdict, the Stop hook uses `record ask` to ask you how to check it. The item stays unjudged. Once all remaining items are asked or held, the run waits for your reply or the deadline.
 - The start program looks for a plan in Claude Code's prompt log. A plan named in the Codex log alone does not bind the run. With orchestra off, the run can take a candidate plan by naming one of its acceptance criteria in the finish list. Without a bound plan or a job naming a row, the hook cannot name ready work.

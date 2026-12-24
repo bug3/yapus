@@ -10,9 +10,12 @@ import { type Fields, field } from '../../../shared/files/read-record.ts';
 import { withoutGitVariables } from '../../../shared/git/run-git.ts';
 import { projectIdentity } from '../../../shared/history/project-identity.ts';
 import type { Invocation } from '../register.ts';
+import { launchClaude } from '../hybrid/launch-claude.ts';
 import { reconnectNative } from '../native-role.ts';
 import { readMode } from '../../../shared/settings/read-mode.ts';
 import { currentSlot } from './current-slot.ts';
+import { isCurrentProposal } from './get-stale-refusal.ts';
+import { rebasePatch } from './find-proposals.ts';
 import {
   prepareTask, type Prepared, splitQuestions, validateAnswer, validateReturn,
 } from '../roles/prepare-task.ts';
@@ -44,6 +47,11 @@ const WRITING_PARENTS: readonly string[] = ['workspace-write', 'danger-full-acce
 // Tells the session, above the patch of a preview, what to do in place of applying it.
 const PREVIEW_NOTE = 'Do not apply this patch. Settle the questions, then start one job for the '
   + 'whole part.';
+// Claude's answer took a launch and stays readable once its sources change.
+const STALE_ANSWER = 'The sources changed since Claude read them, or cannot be read. Check each '
+  + 'point against them';
+const STALE_PATCH = 'The sources changed since Claude read them. Do not apply this patch. Start '
+  + 'again if the change still matters';
 // Git's usual limit for a run, doubled for a check-ignore of many paths.
 const IGNORE_TIMEOUT_MS = 10000;
 // The names of a build's or an install's output, tens of thousands of files.
@@ -110,8 +118,15 @@ export async function dispatch(
     };
   }
 
-  if (job.verdict !== undefined && ['diff-reviewer', 'bug-hunter'].includes(job.role)
-    && !isCurrent(request, job)) {
+  if (job.role === 'claude' && job.state === 'completed' && !isCurrentAnswer(request, job)) {
+    return { id, state: 'stale', use: job.use,
+      detail: job.use === 'hands' ? STALE_PATCH : STALE_ANSWER,
+      ...name === 'result' ? { text: returnedText(request, job) } : {} };
+  }
+
+  const isReview = job.verdict !== undefined && ['diff-reviewer', 'bug-hunter'].includes(job.role);
+
+  if (isReview && !isCurrent(request, job)) {
     // The findings of a REWORK stay open after the tree changed, as after a commit.
     return { id, state: 'stale', detail: 'The reviewed tree changed. Request a new review',
       ...name === 'result' && job.verdict === 'REWORK' ? { text: job.text } : {} };
@@ -119,12 +134,35 @@ export async function dispatch(
 
   return {
     id, state: job.state, role: job.role, verdict: job.verdict, selection: job.selection,
+    ...job.use === undefined ? {} : { use: job.use, proposalFolder: job.proposalFolder },
     ...job.modelFallback === undefined ? {} : { modelFallback: job.modelFallback },
-    text: name === 'result' ? job.text : undefined, shortened: job.shortened,
+    text: name === 'result' ? returnedText(request, job) : undefined, shortened: job.shortened,
     ...name === 'result' && job.preview !== undefined
       ? { preview: `${ PREVIEW_NOTE }\n${ job.preview }` } : {},
     ...folderReply(job),
   };
+}
+
+// Whether the files or the diff a Claude answer rests on are as Claude read them. A diff that
+// cannot be read shows nothing, and the answer comes back with the warning.
+function isCurrentAnswer(request: Invocation, job: Job): boolean {
+  if (job.use === 'bug-hunt') {
+    try {
+      return isCurrent(request, job);
+    } catch {
+      return false;
+    }
+  }
+
+  return job.paths === undefined || job.paths.length === 0
+    || isCurrentProposal(projectIdentity(request.initial, request.env).directory, job);
+}
+
+// Keep checkout-relative paths in the ledger for attribution, but the patch tool applies
+// the text at the session's initial directory.
+function returnedText({ initial, env }: Invocation, job: Job): string | undefined {
+  return job.use === 'hands' && job.verdict === 'PROPOSAL' && job.text !== undefined
+    ? rebasePatch(job.text, projectIdentity(initial, env).directory, initial) : job.text;
 }
 
 // The folder a job recorded, while it is on disk, and, once the job completed with commits,
@@ -220,6 +258,11 @@ function launch(request: Invocation, jobs: Jobs, open: typeof openWorker): Field
   }
 
   const limit = setting.value;
+
+  if (args.role === 'claude') {
+    return launchClaude(request, jobs, limit);
+  }
+
   const task = prepareTask(request);
   const { role, change } = task;
 

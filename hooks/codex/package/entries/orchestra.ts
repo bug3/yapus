@@ -34,6 +34,12 @@ function orchestraSkills(): Skill[] {
   return [
     { name: 'switch', program, guidance },
     { name: 'agent-limit', program, guidance },
+    { name: 'hybrid', program,
+      description: 'Show or switch Claude Code tasks in Codex Orchestra.',
+      guidance: 'With no arguments show the effective setting and results. '
+        + 'Only on a direct request append on or off and optional --global. '
+        + 'Show the data sent to Anthropic, subscription status and any refusal. '
+        + 'Use the returned hybrid rules only when ready.' },
     { name: 'bug-hunt', program, guidance,
       description: 'Switch two independent reviews of large code changes on or off.' },
     { name: 'status', program,
@@ -45,6 +51,8 @@ function orchestraSkills(): Skill[] {
     { name: 'write-plan', program,
       description: 'Draft and review a deep task plan and check the slice schedule.',
       guidance: 'Use the plan-writer role for a draft. '
+        + 'With hybrid on ask Claude for blind-design before the draft and wrong-solution '
+        + 'at review. For each behavior get blind-tests from the interface alone. '
         + 'Save the agreed plan in the parent as plan.md in its topic directory, '
         + 'a deep sub-plan as sub-plans/part/plan.md inside its master. '
         + 'Declare a fenced yapus-slices JSON array of {id,files,needs} records in plan.md. '

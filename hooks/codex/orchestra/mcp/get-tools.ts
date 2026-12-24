@@ -1,4 +1,5 @@
 import { roles } from '../roles/roles.ts';
+import { uses } from '../hybrid/uses.ts';
 
 const NAMES = ['start', 'status', 'result', 'cancel', 'reconnect'] as const;
 
@@ -11,10 +12,17 @@ export function getTools(): readonly object[] {
         + 'proposal. The parent lands or applies the work, tests it and has a diff-reviewer '
         + 'judge it.'
       : `Orchestra job ${ name }. Use the id returned by start. A pending result is not approval.`,
-    annotations: { readOnlyHint: name !== 'cancel', destructiveHint: false, openWorldHint: false },
+    // A start reads the checkout and keeps output in job storage. Applying a proposal
+    // is a separate operation. The brief can leave the machine.
+    annotations: {
+      readOnlyHint: name !== 'cancel', destructiveHint: false, openWorldHint: name === 'start',
+    },
     inputSchema: name === 'start' ? {
       type: 'object', properties: {
-        role: { type: 'string', enum: Object.keys(roles) },
+        role: { type: 'string', enum: [...Object.keys(roles), 'claude'] },
+        use: { type: 'string', enum: Object.keys(uses),
+          description: 'Required for claude only, when hybrid is on. Anthropic receives the '
+            + 'brief and selected files, or the diff for bug-hunt. Omit paths for deep-dive.' },
         depth: { type: 'string', enum: ['standard', 'deep'] },
         tool: { type: 'string' }, call: { type: 'string' }, command: { type: 'string' },
         plan: { type: 'string' },

@@ -6,7 +6,9 @@ import { type TestContext, test } from 'node:test';
 import { SOURCE } from '../../../hooks/codex/package/resolve-plugins.ts';
 import { readPointKinds } from '../../../hooks/shared/discussion/read-point-kinds.ts';
 import { writeRefusal } from '../../../hooks/shared/files/write-refusal.ts';
-import { codexRuntime } from '../../../hooks/shared/store/layout/machine-store.ts';
+import { HYBRID } from '../../../hooks/shared/settings/hybrid/read-hybrid.ts';
+import { writeSetting } from '../../../hooks/shared/settings/write-setting.ts';
+import { codexRuntime, codexStateRoot } from '../../../hooks/shared/store/layout/machine-store.ts';
 import { type Lab, makeLab } from '../fixtures/make-lab.ts';
 
 const SESSION = 'session';
@@ -29,6 +31,7 @@ const PRELOAD = [
   '};',
   "fs.writeFileSync = refuse(fs.writeFileSync, 'open');",
   "fs.renameSync = refuse(fs.renameSync, 'rename');",
+  "fs.mkdtempSync = refuse(fs.mkdtempSync, 'mkdtemp');",
   'syncBuiltinESMExports();',
 ].join('\n');
 const HOME = '/home/person';
@@ -98,6 +101,17 @@ test('names the refused path and the approval when Orchestra cannot write its st
 
   assert.match(output.stderr, /^Orchestra failed\. /, output.stderr);
   assertRefusal(output, join(directory, 'request.json'));
+});
+
+test('names the approval when the hybrid status cannot check the Claude login', (t) => {
+  const state = setup(t);
+  const directory = join(state.runtime, 'orchestra');
+
+  writeSetting({ dataDir: codexStateRoot(state.lab.env), sessionId: SESSION }, HYBRID,
+    { choice: 'on', isGlobal: false });
+  const output = run(state, ['hooks/codex/orchestra/commands/main.ts', 'hybrid'], directory);
+
+  assertRefusal(output, join(directory, 'check-'));
 });
 
 test('names the refused path and the approval when Contextus cannot write its store', (t) => {

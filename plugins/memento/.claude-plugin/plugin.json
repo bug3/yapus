@@ -1,7 +1,7 @@
 {
   "name": "memento",
   "displayName": "Yapus Memento",
-  "version": "3.0.1",
+  "version": "3.0.2",
   "description": "Memory across sessions: auto memory sorted into the project's .yapus/memory, the prompt log recalled after a compaction, and the record of the person's decisions.",
   "author": {
     "name": "bug3"

@@ -18,6 +18,30 @@ export function diveStore(runtime: string, id: string): string {
   return join(runtime, 'contextus', id);
 }
 
+// The second provider can see only an exact public question admitted to this session's web
+// lane in the same checkout, whatever became of that dive. Keep the digest rather than a second
+// copy of the text.
+export function publicQuestion(initial: string, question: string): string {
+  return hashText(JSON.stringify([initial, question]));
+}
+
+export function hasPublicQuestion(runtime: string, initial: string, question: string): boolean {
+  const parent = join(runtime, 'contextus');
+  const key = publicQuestion(initial, question);
+
+  return existsSync(parent) && readdirSync(parent, { withFileTypes: true }).some((entry) => {
+    if (!entry.isDirectory() || !/^dive-[0-9a-f]{64}$/u.test(entry.name)) {
+      return false;
+    }
+
+    const path = join(parent, entry.name, 'state.json');
+    const record = existsSync(path) ? readRecord(path) : undefined;
+
+    return record?.id === entry.name && Array.isArray(record.publicQuestions)
+      && record.publicQuestions.includes(key);
+  });
+}
+
 export interface Observer {
   readonly starting: () => void;
   readonly started: (thread: string) => void;

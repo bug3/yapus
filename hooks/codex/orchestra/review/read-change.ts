@@ -126,6 +126,23 @@ function readPatch(output: string): { paths: string[]; text: string } {
   return { paths: [...new Set(paths)].sort(), text };
 }
 
+function diffStart(base: string | undefined): string {
+  if (base !== undefined && !/^[0-9a-f]{7,64}$/i.test(base)) {
+    throw new Error('Give the verified base commit id for an independent hunt');
+  }
+
+  return base ?? 'HEAD';
+}
+
+// The paths of the diff that readChange reads, both sides of a rename among them, also of one it
+// refuses, such as a binary diff; none when Git cannot read it, which readChange then reports.
+export function changedPaths(cwd: string, env: NodeJS.ProcessEnv, base?: string): string[] {
+  const read = runGit(['diff', '--no-ext-diff', '--no-textconv', '--no-renames', '--name-only',
+    '-z', GITLINKS, diffStart(base), '--'], projectIdentity(cwd, env).directory, env);
+
+  return read.status === 0 ? read.stdout.split('\0').filter((path) => path !== '') : [];
+}
+
 export function readChange(cwd: string, env: NodeJS.ProcessEnv, base?: string): Change {
   const { directory } = projectIdentity(cwd, env);
   const git = (args: readonly string[]) => {
@@ -142,15 +159,12 @@ export function readChange(cwd: string, env: NodeJS.ProcessEnv, base?: string): 
     return read.stdout;
   };
   const head = git(['rev-parse', 'HEAD']);
-
-  if (base !== undefined && !/^[0-9a-f]{7,64}$/i.test(base)) {
-    throw new Error('Give the verified base commit id for an independent hunt');
-  }
+  const from = diffStart(base);
 
   const diff = ['diff', '--no-ext-diff', '--no-textconv', '--no-color', '--find-renames',
     '--submodule=short', GITLINKS];
   const patch = (lines: number) => readPatch(git([
-    ...diff, '--numstat', '-z', '--patch', `--unified=${ String(lines) }`, base ?? 'HEAD', '--',
+    ...diff, '--numstat', '-z', '--patch', `--unified=${ String(lines) }`, from, '--',
   ]));
   const expanded = patch(NEARBY_LINES);
   const { paths, text: raw } = Buffer.byteLength(expanded.text) <= MAX_BYTES

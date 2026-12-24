@@ -1,5 +1,6 @@
 import { parseChange } from '../../../shared/settings/parse-change.ts';
 import { BUG_HUNT } from '../../../shared/settings/read-bug-hunt.ts';
+import { HYBRID } from '../../../shared/settings/hybrid/read-hybrid.ts';
 import { LIMIT } from '../../../shared/settings/read-limit.ts';
 import { MODE } from '../../../shared/settings/read-mode.ts';
 import { type Setting, resolveSetting } from '../../../shared/settings/resolve-setting.ts';
@@ -34,5 +35,9 @@ function getSetting(name: string): Setting<string | number> {
     return BUG_HUNT;
   }
 
-  throw new Error('Expected switch, agent-limit or bug-hunt');
+  if (name === 'hybrid') {
+    return HYBRID;
+  }
+
+  throw new Error('Expected switch, agent-limit, bug-hunt or hybrid');
 }
