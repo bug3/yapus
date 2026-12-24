@@ -122,7 +122,7 @@ async function compare(t: TestContext, command: string): Promise<void> {
     skills: after.skills.length, roles: after.agentRoles.length, requests: after.requests,
     loaded: after.loaded }));
   assert.deepEqual(summary(after), summary(before));
-  assert.equal(after.skills.filter((name) => name !== 'contextus:deep-dive').length, 17);
+  assert.equal(after.skills.filter((name) => name !== 'contextus:deep-dive').length, 16);
   assert.ok(after.skills.includes('contextus:deep-dive'));
   assert.equal(after.agentRoles.length, 12);
   assert.equal(after.requests[0]?.orchestra, true);
