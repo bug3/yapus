@@ -1,6 +1,7 @@
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { getFirstLine } from '../../../shared/get-first-line.ts';
+import { limits } from '../../../shared/orchestra/limits.ts';
 import { isHybridOn } from '../../../shared/settings/hybrid/is-hybrid-on.ts';
 import { codexStateRoot } from '../../../shared/store/layout/machine-store.ts';
 import { allowsClaude, readSessionRun } from '../../autonomia/afk/read-session-run.ts';
@@ -139,7 +140,8 @@ async function execute(
       }
     } else {
       settle(directory, id, {
-        generation, state: 'completed', verdict: 'DONE', text: answer, transmit: check,
+        generation, state: 'completed', verdict: 'DONE', transmit: check,
+        ...shorten(answer, join(directory, `answer-${ id }.md`)),
       });
     }
   } catch (error) {
@@ -156,4 +158,18 @@ async function execute(
       rmSync(cwd, { recursive: true, force: true });
     }
   }
+}
+
+// An answer over the cap of every worker's return stays whole in a file, and its text is cut.
+function shorten(answer: string, file: string): { text: string; shortened?: true } {
+  const { returnCharacters } = limits;
+
+  if (answer.length <= returnCharacters) {
+    return { text: answer };
+  }
+
+  writeFileSync(file, answer, { mode: 0o600 });
+
+  return { shortened: true, text: `${ answer.slice(0, returnCharacters).toWellFormed() }\n\n`
+    + `Cut at ${ String(returnCharacters) } characters. The whole answer is in ${ file }` };
 }

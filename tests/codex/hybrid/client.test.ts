@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
-import { writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { getStaleRefusal } from '../../../hooks/codex/orchestra/jobs/get-stale-refusal.ts';
+import { askClaude } from '../../../hooks/codex/orchestra/hybrid/ask-claude.ts';
 import { hybridStatus } from '../../../hooks/codex/orchestra/hybrid/hybrid-status.ts';
 import { reserve, settle, snapshot } from '../../../hooks/codex/orchestra/jobs/ledger.ts';
 import { sources } from '../../../hooks/codex/orchestra/roles/sources.ts';
@@ -88,6 +89,31 @@ test('a hunt and a web search transmit their respective instructions', async (t)
 
   assert.equal(status.ready, false);
   assert.match(field(status, 'reason'), /launch limit/);
+});
+
+test('a Claude task that passes its time limit ends and says so', async (t) => {
+  const lab = fixture(t);
+  const place = { cwd: lab.root, env: lab.env, signal: new AbortController().signal };
+
+  writeFileSync(join(lab.root, 'slow'), '');
+  await assert.rejects(askClaude(place, { use: 'companion', input: '{}', started(send) {
+    send();
+  } }, 1500), { message: 'Claude did not finish within 1.5 seconds' });
+  assert.equal(existsSync(join(lab.root, 'finished')), false);
+});
+
+test('a long Claude answer is cut at the return cap and kept whole in a file', async (t) => {
+  const lab = fixture(t);
+  const whole = `${ 'a'.repeat(12000) }the rest`;
+
+  lab.enable();
+  lab.answer(whole);
+  const { text, shortened } = await lab.result(await lab.start('companion'));
+  const [, file = ''] = /^a{12000}\n\nCut at 12000 characters\. The whole answer is in (.+)$/
+    .exec(String(text)) ?? [];
+
+  assert.equal(shortened, true);
+  assert.equal(readFileSync(file, 'utf8'), whole);
 });
 
 test('Codex starts and reads a Claude task through the installed Orchestra server', live,
