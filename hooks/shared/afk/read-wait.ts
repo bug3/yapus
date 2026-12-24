@@ -1,6 +1,6 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { type Fields, readRecord } from '../files/read-record.ts';
+import type { Fields } from '../files/read-record.ts';
 import { parseLines } from '../handoff/session-log.ts';
 import { isRecord } from '../is-record.ts';
 import { RUN_FILES } from './get-run-directory.ts';
@@ -31,9 +31,9 @@ export interface Wait {
 // of the form shows no wait; one that cannot be read throws.
 export function readWait(runDirectory: string): Wait | undefined {
   const path = join(runDirectory, WAIT_FILE);
-  const wait = existsSync(path) ? readRecord(path) : undefined;
+  const wait = existsSync(path) ? parse(readFileSync(path, 'utf8')) : undefined;
 
-  return wait !== undefined && isWait(wait) && wait.lastRow === readLastRow(runDirectory)
+  return isRecord(wait) && isWait(wait) && wait.lastRow === readLastRow(runDirectory)
     ? wait : undefined;
 }
 
@@ -43,6 +43,14 @@ export function readLastRow(runDirectory: string): number {
   const rows = existsSync(path) ? parseLines(readFileSync(path, 'utf8')) : [];
 
   return Math.max(0, ...rows.map(({ n }) => typeof n === 'number' ? n : 0));
+}
+
+function parse(text: string): unknown {
+  try {
+    return JSON.parse(text);
+  } catch {
+    return undefined;
+  }
 }
 
 function isWait(fields: Fields): fields is Fields & Wait {

@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import {
@@ -54,6 +55,31 @@ test('shows since when the run waits, its counts and the last question on each i
     appendRunRow(runDirectory, { kind: 'reply' }, LATER);
     assert.equal(readWait(runDirectory), undefined);
   });
+
+test('writes a damaged wait file anew and shows the wait', async (t) => {
+  const run = makeStopRun(t, { state: { startedAt: STOPPED_AT, deadline: DEADLINE } });
+  const path = join(run.state.runDirectory, 'waiting.json');
+
+  writeFinish(run, LIST);
+  appendRunRow(run.state.runDirectory, ask(['F2', 'F3', 'F4'], 'Which?'), STOPPED_AT);
+  writeFileSync(path, '{"since":');
+  const answer = await getStopAnswer(getStopInput(run, STOPPED_AT));
+
+  assert.ok(answer.kind === 'pass');
+  assert.match(answer.notice ?? '', /^AFK is waiting for you since 21:06\. /u);
+  assert.equal(readWait(run.state.runDirectory)?.since, STOPPED_AT);
+});
+
+test('lets the stop pass with no notice when the wait cannot be written', async (t) => {
+  const run = makeStopRun(t, { state: { startedAt: STOPPED_AT, deadline: DEADLINE } });
+
+  writeFinish(run, LIST);
+  appendRunRow(run.state.runDirectory, ask(['F2', 'F3', 'F4'], 'Which?'), STOPPED_AT);
+  mkdirSync(join(run.state.runDirectory, 'waiting.json'));
+
+  assert.deepEqual(await getStopAnswer(getStopInput(run, STOPPED_AT)),
+    { kind: 'pass', detail: undefined, notice: undefined });
+});
 
 test('prints the notice of a wait alone as systemMessage at exit 0', (t) => {
   const run = makeStopRun(t);

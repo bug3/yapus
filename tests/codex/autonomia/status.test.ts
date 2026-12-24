@@ -63,7 +63,8 @@ test('shows an active run when its waiting.json is damaged', (t) => {
   writeRunState(stateDir, SESSION, getRunState(projectRoot, SESSION, STARTED_AT));
   mkdirSync(runDirectoryOf(projectRoot), { recursive: true });
   writeFileSync(join(runDirectoryOf(projectRoot), 'waiting.json'), '{"since":1}');
-
+  assert.equal(readStatus(stateDir, SESSION).phase, 'active');
+  writeFileSync(join(runDirectoryOf(projectRoot), 'waiting.json'), '{"since":');
   assert.equal(readStatus(stateDir, SESSION).phase, 'active');
 });
 

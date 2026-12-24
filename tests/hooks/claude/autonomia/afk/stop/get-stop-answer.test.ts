@@ -1169,9 +1169,6 @@ test('passes an input that is not a stop, naming the cause', async (t) => {
   });
 });
 
-// A finish list of items with the ids, failing unless the exit code is 0,
-// each adding a line to the marker, a file outside the project, when its
-// command runs.
 // The answer of a stop that passes as a wait, without the notice that says so.
 function getWaitPass(answer: StopAnswer): StopAnswer {
   assert.ok(answer.kind === 'pass');
@@ -1180,6 +1177,9 @@ function getWaitPass(answer: StopAnswer): StopAnswer {
   return { kind: answer.kind, detail: answer.detail };
 }
 
+// A finish list of items with the ids, failing unless the exit code is 0,
+// each adding a line to the marker, a file outside the project, when its
+// command runs.
 function getMarking(marker: string, ids: readonly string[], exitCode = 3): object {
   const command = `echo ran >> ${ JSON.stringify(marker) }; exit ${ String(exitCode) }`;
   const check = { kind: 'command', command };
