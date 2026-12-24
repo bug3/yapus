@@ -8,6 +8,7 @@ import type { Fields } from '../../../shared/files/read-record.ts';
 import { currentSlot } from '../jobs/current-slot.ts';
 import type { Jobs } from '../jobs/dispatch.ts';
 import { CAPACITY, reserve, settle } from '../jobs/ledger.ts';
+import { isSameChange } from '../review/is-same-change.ts';
 import type { Invocation } from '../register.ts';
 import { askClaude, checkSubscription } from './ask-claude.ts';
 import { proposal } from './proposal.ts';
@@ -81,36 +82,35 @@ async function execute(
 
   try {
     watch = watchRun(codexStateRoot(request.env), request.session, job);
-    const { check } = watch;
+    const { check, signal: stopped } = watch;
+    const admit = () => {
+      check();
+      const blocked = refusal(request);
+
+      if (blocked !== undefined) {
+        throw new Error(blocked);
+      }
+    };
 
     check();
     cwd = mkdtempSync(join(directory, 'claude-'));
     const env = { ...request.env, ...request.claudeEnv };
-    const place = { cwd, env, signal: watch.signal };
+    const place = { cwd, env, signal: stopped };
 
     await checkSubscription(place);
-    check();
-    const blocked = refusal(request);
+    admit();
 
-    if (blocked !== undefined) {
-      throw new Error(blocked);
+    // Git can take seconds in a large repository. The CLI waits three seconds for its input,
+    // and another process two for the ledger, so nothing below reads the sources again.
+    if (!isSameChange(task.change, prepareClaude(request).change)) {
+      throw new Error('The sources changed before sending. Start again');
     }
 
     const answer = await askClaude(place, {
       ...task,
       started(send) {
         const transmit = () => {
-          if (prepareClaude(request).change.tree !== task.change.tree) {
-            throw new Error('The sources changed before sending. Start again');
-          }
-
-          const stopped = refusal(request);
-
-          if (stopped !== undefined) {
-            throw new Error(stopped);
-          }
-
-          check();
+          admit();
           send();
         };
 
@@ -120,12 +120,7 @@ async function execute(
       },
     });
 
-    check();
-
-    if (prepareClaude(request).change.tree !== task.change.tree) {
-      throw new Error('The sources changed. Discard the answer and start again');
-    }
-
+    // A change of the sources from here on is told with the answer, which stays readable.
     check();
 
     if (task.use === 'hands') {

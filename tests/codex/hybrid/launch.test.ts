@@ -123,7 +123,7 @@ test('a failed account check leaves a launch for the next task', async (t) => {
   assert.equal((await lab.start('blind-design', {}, 'last')).state, 'over-limit');
 });
 
-test('a completed advisory answer is stale once its input changes', async (t) => {
+test('an advisory answer stays readable, marked stale, once its input changes', async (t) => {
   const lab = fixture(t);
 
   lab.enable();
@@ -131,7 +131,20 @@ test('a completed advisory answer is stale once its input changes', async (t) =>
 
   assert.equal((await lab.result(job)).verdict, 'DONE');
   writeFileSync(join(lab.cwd, SOURCE), 'new work');
-  assert.equal((await lab.result(job)).state, 'stale');
+  const { state, detail, text } = await lab.result(job);
+
+  assert.deepEqual([state, text], ['stale', 'evidence']);
+  assert.match(String(detail), /sources changed.*Check each point/);
+});
+
+test('an answer survives an edit of its sources while Claude writes it', async (t) => {
+  const lab = fixture(t);
+
+  lab.enable();
+  lab.editMeanwhile(join(lab.cwd, SOURCE), 'the implementation\n');
+  const { state, text } = await lab.result(await lab.start('blind-tests', PATHS));
+
+  assert.deepEqual([state, text], ['stale', 'evidence']);
 });
 
 test('sends the scoped text through stdin, without credentials, shell, MCP or client settings',
@@ -306,7 +319,8 @@ test('the files of a Claude proposal can be applied one patch at a time, each on
   assert.equal((await lab.result(job)).text, proposed);
   writeFileSync(join(lab.cwd, 'src/letters.ts'), 'a later source\n');
   assert.match(JSON.stringify(await apply(second)), /"permissionDecision":"deny"/);
-  assert.equal((await lab.result(job)).state, 'stale');
+  assert.partialDeepStrictEqual(await lab.result(job), { state: 'stale', text: proposed });
+  assert.match(String((await lab.result(job)).detail), /Do not apply this patch/);
 });
 
 test('a malformed login response and an unknown plan both stop before the brief', async (t) => {

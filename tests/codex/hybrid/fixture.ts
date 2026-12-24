@@ -50,6 +50,10 @@ if (args.includes('auth')) {
   fs.writeFileSync(__dirname + '/input.json', JSON.stringify({
     stdin, args, env: process.env, cwd: process.cwd(), pid: process.pid
   }));
+  if (fs.existsSync(__dirname + '/edit.json')) {
+    const { path, text } = JSON.parse(fs.readFileSync(__dirname + '/edit.json', 'utf8'));
+    fs.writeFileSync(path, text);
+  }
   if (fs.existsSync(__dirname + '/slow')) {
     Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 10000);
     fs.writeFileSync(__dirname + '/finished', 'returned');
@@ -78,6 +82,10 @@ if (args.includes('auth')) {
     recorded: () => readRecord(input),
     answer: (text: string) => {
       writeRecord(reply, { ...ANSWER, result: text });
+    },
+    // Writes the file while Claude answers.
+    editMeanwhile: (path: string, text: string) => {
+      writeRecord(join(root, 'edit.json'), { path, text });
     },
     enable: () => writeSetting(target, HYBRID, { choice: 'on', isGlobal: false }),
   };

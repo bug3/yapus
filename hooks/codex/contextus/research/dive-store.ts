@@ -18,8 +18,9 @@ export function diveStore(runtime: string, id: string): string {
   return join(runtime, 'contextus', id);
 }
 
-// The second provider can see only an exact public question admitted to this session's
-// web lane in the same checkout. Keep the digest rather than a second copy of the text.
+// The second provider can see only an exact public question admitted to this session's web
+// lane in the same checkout, whatever became of that dive. Keep the digest rather than a second
+// copy of the text.
 export function publicQuestion(initial: string, question: string): string {
   return hashText(JSON.stringify([initial, question]));
 }
@@ -36,9 +37,8 @@ export function hasPublicQuestion(runtime: string, initial: string, question: st
     const path = join(parent, entry.name, 'state.json');
     const record = existsSync(path) ? readRecord(path) : undefined;
 
-    return record?.id === entry.name
-      && (record.state === 'running' || record.state === 'completed')
-      && Array.isArray(record.publicQuestions) && record.publicQuestions.includes(key);
+    return record?.id === entry.name && Array.isArray(record.publicQuestions)
+      && record.publicQuestions.includes(key);
   });
 }
 

@@ -12,6 +12,7 @@ import { writeRecord } from '../../../hooks/shared/files/write-record.ts';
 import { hashText } from '../../../hooks/shared/files/hash-text.ts';
 import { HYBRID } from '../../../hooks/shared/settings/hybrid/read-hybrid.ts';
 import { writeSetting } from '../../../hooks/shared/settings/write-setting.ts';
+import { runGit } from '../../helpers/run-git.ts';
 import { getRunState } from '../../hooks/claude/shared/afk/helpers/make-afk-run.ts';
 import {
   makeHook, makePlace, readRun, SESSION, stateDir, type, type Place,
@@ -88,8 +89,25 @@ test('a hunt gets the actual diff and cannot issue a Codex approval', async (t) 
   assert.match(field(lab.recorded(), 'stdin'), /\+export const changed/);
   assert.equal(answer.verdict, 'DONE');
   assert.equal(answer.role, 'claude');
+  runGit(['add', 'src/words.ts'], lab.cwd);
+  assert.equal((await lab.result(job)).state, 'completed');
   writeFileSync(join(lab.cwd, 'src/words.ts'), 'another change');
-  assert.equal((await lab.result(job)).state, 'stale');
+  assert.partialDeepStrictEqual(await lab.result(job), { state: 'stale', text: 'APPROVE' });
+});
+
+test('a web answer survives the end of the dive that admitted its question', async (t) => {
+  const lab = fixture(t);
+  const criteria = 'What is Node?';
+  const id = `dive-${ 'c'.repeat(64) }`;
+  const file = join(lab.root, 'contextus', id, 'state.json');
+  const dive = { id, publicQuestions: [hashText(JSON.stringify([lab.cwd, criteria]))] };
+
+  lab.enable();
+  writeRecord(file, { ...dive, state: 'running' });
+  lab.editMeanwhile(file, JSON.stringify({ ...dive, state: 'failed' }));
+  assert.equal((await lab.result(await lab.start('deep-dive', { criteria }))).verdict, 'DONE');
+  assert.equal((await lab.result(await lab.start('deep-dive', { criteria }, 'again'))).verdict,
+    'DONE');
 });
 
 test('an active AFK opt-out prevents even the account probe', async (t) => {
