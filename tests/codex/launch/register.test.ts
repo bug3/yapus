@@ -70,6 +70,46 @@ test('requires a matching turn, tool, call, project and arguments from the hook'
   assert.match(JSON.stringify(register(hook)), /Missing Orchestra/);
 });
 
+test('a Claude start alone keeps the login folder and the proxies that carry no login', (t) => {
+  const lab = makeLab(t);
+  const root = join(lab.codex, 'plugins/cache/yapus/orchestra/1');
+  const session = {
+    CLAUDE_CONFIG_DIR: '/work/claude', HTTPS_PROXY: 'http://proxy.invalid:8080',
+    NO_PROXY: '127.0.0.1', NODE_EXTRA_CA_CERTS: '/work/ca.pem',
+  };
+  const env = { ...lab.env, PLUGIN_ROOT: root, ...session,
+    HTTP_PROXY: 'http://name:word@proxy.invalid', ANTHROPIC_API_KEY: 'test' };
+  const turn = {
+    model: 'isolated', thread_id: 'test', session_id: 'test', turn_id: 'a',
+    workspaces: { [lab.cwd]: {} }, reasoning_effort: 'medium', sandbox_mode: 'read-only',
+  };
+  const start = (role: string) => {
+    const args = { role, criteria: 'check' };
+    const hook: Hook = {
+      input: {
+        tool_input: args, tool_name: 'mcp__yapus_orchestra__start', model: 'isolated',
+        tool_use_id: role, turn_id: 'a', transcript_path: join(lab.codex, 'sessions/test'),
+      }, env, root, runtime: codexRuntime(lab.env, 'test'), plugin: 'orchestra',
+      initial: lab.cwd, home: lab.root, session: 'test', version: '1', dependencies: [],
+      event: 'PreToolUse',
+    };
+
+    handleEvent({ ...hook, event: 'SessionStart' });
+    handleEvent({ ...hook, event: 'UserPromptSubmit' });
+    assert.equal(register(hook), undefined);
+
+    // The stdio server's environment holds none of the session's own variables.
+    return invocation({ name: 'start', arguments: args, [META]: {
+      sessionId: 'test', threadId: 'test', callId: role, plugin_id: 'orchestra@yapus',
+      [TURN]: turn,
+    } }, { ...lab.env, PLUGIN_ROOT: root }).claudeEnv;
+  };
+
+  mkdirSync(root, { recursive: true });
+  assert.deepEqual(start('claude'), session);
+  assert.equal(start('reader'), undefined);
+});
+
 interface Spelling {
   readonly root: string;
   readonly transcript: unknown;

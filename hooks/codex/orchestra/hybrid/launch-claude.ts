@@ -86,7 +86,8 @@ async function execute(
 
     check();
     cwd = mkdtempSync(join(directory, 'claude-'));
-    const place = { cwd, env: request.env, signal: watch.signal };
+    const env = { ...request.env, ...request.claudeEnv };
+    const place = { cwd, env, signal: watch.signal };
 
     await checkSubscription(place);
     check();

@@ -94,6 +94,7 @@ test('Codex starts and reads a Claude task through the installed Orchestra serve
   async (t) => {
     const lab = fixture(t);
 
+    lab.env.CLAUDE_CONFIG_DIR = join(lab.root, 'work-login');
     writeSetting(lab.target, HYBRID, { choice: 'on', isGlobal: true });
     const probe = await runScenario(lab, ({ messages }) => {
       const reply = toolReplies(messages.at(-1) ?? '[]').at(-1);
@@ -114,4 +115,7 @@ test('Codex starts and reads a Claude task through the installed Orchestra serve
       role: 'claude', use: 'blind-tests', verdict: 'DONE', text: 'evidence',
     }, last.slice(-1100));
     assert.equal(lab.calls().length, 2);
+    assert.partialDeepStrictEqual(lab.recorded().env, {
+      CLAUDE_CONFIG_DIR: lab.env.CLAUDE_CONFIG_DIR,
+    });
   });

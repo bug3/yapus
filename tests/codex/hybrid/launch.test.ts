@@ -149,6 +149,17 @@ test('sends the scoped text through stdin, without credentials, shell, MCP or cl
     assert.equal(lab.calls().length, 2);
   });
 
+test('a Claude task gets the login folder and proxy of the session that asked', async (t) => {
+  const lab = fixture(t);
+  const claudeEnv = { CLAUDE_CONFIG_DIR: join(lab.root, 'work-login'),
+    HTTPS_PROXY: 'http://proxy.invalid:8080' };
+  const args = { role: 'claude', use: 'blind-design', criteria: 'Find the defect' };
+
+  lab.enable();
+  await lab.result(await dispatch({ ...lab.request('start', args), claudeEnv }, lab.jobs));
+  assert.partialDeepStrictEqual(lab.recorded().env, claudeEnv);
+});
+
 test('hands returns a scoped proposal from its own folder without touching the checkout',
   async (t) => {
     const lab = fixture(t);

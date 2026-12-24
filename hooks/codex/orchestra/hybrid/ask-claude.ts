@@ -1,6 +1,7 @@
 import { execFile } from 'node:child_process';
 import { delimiter, isAbsolute } from 'node:path';
 import { isRecord } from '../../../shared/is-record.ts';
+import { sessionEnv } from './session-env.ts';
 
 const MAX_OUTPUT = 1024 * 1024;
 const LOGIN_MS = 10000;
@@ -22,9 +23,12 @@ interface Brief {
 }
 
 // The two calls must see the same login. No provider, shell startup, inherited API key,
-// plugin settings or alternative service endpoint from the parent.
+// plugin settings or alternative service endpoint from the parent, and of its network
+// settings only those sessionEnv names.
 function environment(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
-  const { HOME: home, PATH: path, CLAUDE_CONFIG_DIR: config } = env;
+  const { HOME: home, PATH: path } = env;
+  const session = sessionEnv(env);
+  const { CLAUDE_CONFIG_DIR: config } = session;
 
   if (home === undefined || !isAbsolute(home) || path === undefined || path === ''
     || (config !== undefined && !isAbsolute(config))) {
@@ -35,7 +39,7 @@ function environment(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
     HOME: home, PATH: path.split(delimiter).filter((entry) => isAbsolute(entry)).join(delimiter),
     // On macOS the CLI looks up its Keychain login under USER.
     USER: env.USER,
-    CLAUDE_CONFIG_DIR: config, CLAUDE_CODE_SAFE_MODE: '1', DISABLE_AUTOUPDATER: '1',
+    ...session, CLAUDE_CODE_SAFE_MODE: '1', DISABLE_AUTOUPDATER: '1',
   };
 }
 
