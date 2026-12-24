@@ -27,13 +27,16 @@ test('returns no message for the revert type of the program catalog', async (t) 
 test('names every unknown part of the subject', async (t) => {
   const messagePath = writeMessage(t, 'feet(hooks): added a check\n');
 
-  assert.deepEqual(
-    await getMessages({ messagePath, isEditorUsed: false, catalogPaths: programCatalogs }),
-    [
-      `yapus subject: type "feet" is not in ${ programCatalogs.types }; use a listed one`,
-      `yapus subject: verb "added" is not in ${ programCatalogs.verbs }; use a listed one`,
-    ],
-  );
+  const messages = await getMessages({
+    messagePath, isEditorUsed: false, catalogPaths: programCatalogs,
+  });
+  const [type = '', verb = ''] = messages;
+
+  assert.equal(messages.length, 2);
+  assert.ok(type.startsWith('yapus subject: type "feet" is not listed; use one of: chore, '));
+  assert.ok(type.endsWith(`, test (${ programCatalogs.types })`));
+  assert.ok(verb.startsWith('yapus subject: verb "added" is not listed; use one of: accept, '));
+  assert.ok(verb.endsWith(`, write (${ programCatalogs.verbs })`));
 });
 
 test('judges the subject left after the comments of an editor message', async (t) => {

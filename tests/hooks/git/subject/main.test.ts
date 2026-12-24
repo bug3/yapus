@@ -11,9 +11,9 @@ const SUBPROCESS_TIMEOUT_MS = 10000;
 const FORM_REFUSAL =
   'is not in the form "type(scope): verb ...", such as "feat(hooks): add a check"; rewrite the subject';
 const UNKNOWN_SCOPE_LINE =
-  'yapus subject: scope "nope" is not in hooks/shared/catalogs/scopes.json; use a listed one';
+  /^yapus subject: scope "nope" is not listed; use one of: agents, .*, typescript \(hooks\/shared\/catalogs\/scopes\.json\)$/m;
 const UNKNOWN_VERB_LINE =
-  'yapus subject: verb "added" is not in hooks/shared/catalogs/verbs.json; use a listed one';
+  /^yapus subject: verb "added" is not listed; use one of: accept, .*, write \(hooks\/shared\/catalogs\/verbs\.json\)$/m;
 
 test('exits 0 with no output for a valid message', (t) => {
   const hookRun = runHook(writeMessage(t, 'feat(hooks): add a check\n'));
@@ -24,10 +24,9 @@ test('exits 0 with no output for a valid message', (t) => {
 test('exits 2 and names the catalog of every unknown part', (t) => {
   const hookRun = runHook(writeMessage(t, 'feat(nope): added a check\n'));
 
-  assert.deepEqual(
-    [hookRun.status, hookRun.stdout, hookRun.stderr],
-    [2, '', `${ UNKNOWN_SCOPE_LINE }\n${ UNKNOWN_VERB_LINE }\n`],
-  );
+  assert.deepEqual([hookRun.status, hookRun.stdout], [2, '']);
+  assert.match(hookRun.stderr, UNKNOWN_SCOPE_LINE);
+  assert.match(hookRun.stderr, UNKNOWN_VERB_LINE);
 });
 
 test('judges a # line as the subject when no editor was used', (t) => {

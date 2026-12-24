@@ -88,5 +88,5 @@ function getUnknownWordViolations(
 ): string[] {
   return words.includes(word)
     ? []
-    : [`${ partName } "${ word }" is not in ${ path }; use a listed one`];
+    : [`${ partName } "${ word }" is not listed; use one of: ${ words.join(', ') } (${ path })`];
 }

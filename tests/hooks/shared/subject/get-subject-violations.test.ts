@@ -19,29 +19,37 @@ test('passes a subject that is a verb alone', () => {
   assert.deepEqual(getSubjectViolations('feat(hooks): add', CATALOGS), []);
 });
 
-test('names the catalog of an unknown type', () => {
+test('names the listed words and the catalog of an unknown type', () => {
   assert.deepEqual(getSubjectViolations('fix(hooks): add a check', CATALOGS), [
-    'type "fix" is not in c/types.json; use a listed one',
+    'type "fix" is not listed; use one of: feat (c/types.json)',
   ]);
 });
 
-test('names the catalog of an unknown scope', () => {
+test('names the listed words and the catalog of an unknown scope', () => {
   assert.deepEqual(getSubjectViolations('feat(lint): add a check', CATALOGS), [
-    'scope "lint" is not in c/scopes.json; use a listed one',
+    'scope "lint" is not listed; use one of: hooks (c/scopes.json)',
+  ]);
+});
+
+test('names every listed verb of an unknown one', () => {
+  const verbs = { path: 'c/verbs.json', words: ['add', 'keep', 'write'] };
+
+  assert.deepEqual(getSubjectViolations('feat(hooks): drop a check', { ...CATALOGS, verbs }), [
+    'verb "drop" is not listed; use one of: add, keep, write (c/verbs.json)',
   ]);
 });
 
 test('names the catalog of an unknown verb', () => {
   assert.deepEqual(getSubjectViolations('feat(hooks): drop a check', CATALOGS), [
-    'verb "drop" is not in c/verbs.json; use a listed one',
+    'verb "drop" is not listed; use one of: add (c/verbs.json)',
   ]);
 });
 
 test('names every unknown part at once', () => {
   assert.deepEqual(getSubjectViolations('fix(lint-2): drop a check', CATALOGS), [
-    'type "fix" is not in c/types.json; use a listed one',
-    'scope "lint-2" is not in c/scopes.json; use a listed one',
-    'verb "drop" is not in c/verbs.json; use a listed one',
+    'type "fix" is not listed; use one of: feat (c/types.json)',
+    'scope "lint-2" is not listed; use one of: hooks (c/scopes.json)',
+    'verb "drop" is not listed; use one of: add (c/verbs.json)',
   ]);
 });
 

@@ -53,13 +53,10 @@ test('refuses a commit whose verb is not in the catalog', (t) => {
     messageText: 'fix(hooks): fixed it\n', editor: NO_EDITOR, who: AGENT,
   });
 
-  assert.deepEqual(
-    [messageRun.status, messageRun.stderr, messageRun.messageAfter],
-    [
-      2,
-      'yapus subject: verb "fixed" is not in hooks/shared/catalogs/verbs.json; use a listed one\n',
-      'fix(hooks): fixed it\n',
-    ],
+  assert.deepEqual([messageRun.status, messageRun.messageAfter], [2, 'fix(hooks): fixed it\n']);
+  assert.match(
+    messageRun.stderr,
+    /^yapus subject: verb "fixed" is not listed; use one of: accept, .*, write \(hooks\/shared\/catalogs\/verbs\.json\)\n$/,
   );
 });
 
