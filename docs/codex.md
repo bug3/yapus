@@ -58,7 +58,7 @@ In a session, call a skill by its full name, such as `$ordo:machine`:
 
 ### Writes Outside the Project
 
-yapus keeps its records under `~/.yapus`: what you decided, the tasks handed over, the settings and the checks of a session. The hooks write there. A command that Codex runs through its shell tool is held by the session's sandbox: with `workspace-write`, which lets a command write in the project, the temporary directory and `/tmp`, the write to `~/.yapus` is refused. Most skills that set or record something are such commands: `$orchestra:agent-limit`, `$orchestra:switch`, `$orchestra:status run --` and `finish`, `$memento:record`, the `checkpoint`, `release` and `claim` of `$memento:handoff` and the ok of `$contextus:discussion` among them.
+yapus keeps its records under `~/.yapus`: what you decided, the tasks handed over, the settings and the checks of a session. The hooks write there. A command that Codex runs through its shell tool is held by the session's sandbox: with `workspace-write`, which lets a command write in the project, the temporary directory and `/tmp`, the write to `~/.yapus` is refused. Most skills that set or record something are such commands: `$orchestra:agent-limit`, `$orchestra:switch`, `$orchestra:hybrid`, `$orchestra:status run --` and `finish`, `$memento:record`, the `checkpoint`, `release` and `claim` of `$memento:handoff` and the ok of `$contextus:discussion` among them.
 
 On macOS a command of memento, orchestra, contextus or autonomia then names the path that was refused and asks you to approve that one command outside the sandbox and run it again; a command of ordo gives the error as it came.
 

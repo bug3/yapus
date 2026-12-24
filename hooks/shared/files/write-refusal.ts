@@ -4,11 +4,11 @@ import { getFirstLine } from '../get-first-line.ts';
 // Codex's macOS sandbox gives a command CODEX_SANDBOX=seatbelt, answers mkdir,
 // an open that writes, rename and unlink outside its writable roots with EPERM
 // and lets a read of a file there through (measured with `codex sandbox`,
-// codex-cli 0.178.0). No other sandbox was measured, so elsewhere the first
-// line stays.
+// codex-cli 0.178.0; mkdtemp with 0.180.0). No other sandbox was measured, so
+// elsewhere the first line stays.
 const SEATBELT = 'seatbelt';
 const REFUSED = 'EPERM';
-const WRITES: ReadonlySet<string> = new Set(['mkdir', 'open', 'rename', 'unlink']);
+const WRITES: ReadonlySet<string> = new Set(['mkdir', 'mkdtemp', 'open', 'rename', 'unlink']);
 
 // The one line a command prints for an error: when the command runs under
 // Codex's macOS sandbox and the error is that sandbox's refusal of a write
