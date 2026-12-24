@@ -3,7 +3,7 @@ Open the brief with the lines it needs, then the question: `use: <word>`; `acces
 
 Working with it:
 - A question goes out with the person's own words and the file paths, without your summary, your options or your leaning. A part to build goes out with the brief a finisher would get.
-- Go on with your own work while it runs, and decide with what you have; use its answer where it still helps when it comes.
+- Go on with your own work while it runs, and decide with what you have unless a procedure names a wait; use its answer where it still helps when it comes.
 - When you hold a view on the question, write it down before the answer comes: what you hold, what you checked, how sure you are. Then change what its evidence beats, and only that.
 - Its answer is a claim: open the lines it cites or run the check before you act on it. A finding that only one of you made is settled in the code, not by a vote. A concrete case that breaks a promised behavior goes as a test to whoever builds that part, before anyone calls it rare.
 - The whole answer is in the file its `answer:` line names; a return without that line holds no answer of Codex. A further question is a new launch that names that file. A second round on a thing that did not change brings objections, not defects.
