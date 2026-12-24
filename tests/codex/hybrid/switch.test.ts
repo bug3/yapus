@@ -55,7 +55,8 @@ test('the packaged skill shows off, needs a typed choice and consumes it only on
   assert.equal(enabled.status, 0, enabled.stderr);
   assert.match(enabled.stdout, /Anthropic/);
   assert.match(enabled.stdout, /"ready":true/);
-  assert.match(JSON.stringify(register(hook)), /discussion-reader/);
+  assert.match(JSON.stringify(register(hook)),
+    /discussion-reader at the start of a discussion and hold your first question/);
   assert.equal(run('hybrid', 'on').status, 2);
   assert.equal(lab.calls().length, 1);
 });

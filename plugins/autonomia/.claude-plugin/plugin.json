@@ -1,7 +1,7 @@
 {
   "name": "autonomia",
   "displayName": "Yapus Autonomia",
-  "version": "2.8.0",
+  "version": "2.8.1",
   "description": "Unattended work: /afk hands a session over to work alone toward its finish list within a time limit, a guard keeps the run's changes on the machine, and /afk undo brings the repository back to the handover.",
   "author": {
     "name": "bug3"

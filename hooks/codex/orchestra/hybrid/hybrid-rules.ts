@@ -9,11 +9,13 @@ export const RULES = [
   `Hybrid mode is on. ${ NOTICE }`,
   'Use Orchestra start with role claude, use, criteria and optional project-relative paths. '
     + 'Poll result with its id. Never send secrets, private logs or previous conversations. '
-    + 'Give the person’s relevant words without your conclusion. Work while Claude answers. '
-    + 'Verify its evidence. On BLOCKED report the reason and continue with Codex.',
-  'Use discussion-reader before agreement, blind-design before a design or diagnosis, '
-    + 'wrong-solution to challenge a plan, blind-tests before implementing a behavior and '
-    + 'second-diagnosis when a check fails twice.',
+    + 'Give the person’s relevant words without your conclusion. Work while Claude answers, '
+    + 'and wait only where a skill names a wait. Verify its evidence. On BLOCKED report the '
+    + 'reason and continue with Codex.',
+  'Use discussion-reader at the start of a discussion and hold your first question, or the '
+    + 'ok, for its answer at most 60 seconds once your points are ready. Use blind-design '
+    + 'before a design or diagnosis, wrong-solution to challenge a plan, blind-tests before '
+    + 'implementing a behavior and second-diagnosis when a check fails twice.',
   'Use hands with paths for files that no plan slice names and nobody else changes. A plan '
     + 'slice goes to a finisher. Check the proposal against the sources before applying it, '
     + 'then test and review the change.',

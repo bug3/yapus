@@ -17,7 +17,7 @@ Keep the same account active during a task. The CLI checks the subscription and 
 
 | When | Claude's task | Use |
 | --- | --- | --- |
-| Before agreement | Ambiguities in the request | `discussion-reader` |
+| Start of a discussion | Ambiguities in the request | `discussion-reader` |
 | Before a design or diagnosis | Independent approach | `blind-design` |
 | Plan review | Counterexample to the criteria | `wrong-solution` |
 | Before implementation | Tests from the interface | `blind-tests` |
