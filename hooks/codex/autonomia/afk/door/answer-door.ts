@@ -7,7 +7,6 @@ import { projectIdentity } from '../../../../shared/history/project-identity.ts'
 import { isRecord } from '../../../../shared/is-record.ts';
 import { isHybridOn } from '../../../../shared/settings/hybrid/is-hybrid-on.ts';
 import { isUse } from '../../../orchestra/hybrid/uses.ts';
-import { snapshot } from '../../../orchestra/jobs/ledger.ts';
 import { readChange } from '../../../orchestra/review/read-change.ts';
 import type { Hook } from '../../../session/read-hook.ts';
 import { validPath } from '../../../session/valid-path.ts';
@@ -15,13 +14,13 @@ import { afkPlaces, holdMarker, programEnv } from '../afk-places.ts';
 import { prepareRun } from '../read-session-run.ts';
 import { type ProgramInput, runProgram } from '../run-program.ts';
 import { toDoorCalls } from './to-door-calls.ts';
+import { START, workerCalls } from './worker-calls.ts';
 
 // The time all door runs of one hook call share, inside the 60 seconds its
 // registration gives it.
 const LIMIT_MS = 50000;
 const PERMISSION_REQUEST = 'PermissionRequest';
 const DENY = 'deny';
-const START = 'mcp__yapus_orchestra__start';
 const CONTROLS: readonly string[] = [
   'mcp__yapus_orchestra__result', 'mcp__yapus_orchestra__status', 'mcp__yapus_orchestra__cancel',
 ];
@@ -30,7 +29,7 @@ const UNREADABLE_PATCH = 'the afk guard cannot read which files this patch write
   + 'each file on an Add, Update or Delete File line, and write every line that starts with *** '
   + 'as one of those, a Move to line right under its Update File line or *** End of File, with '
   + 'no space before or after the line or its path';
-const UNREADABLE_SCOPE = 'the afk guard cannot read the source scope for this Claude task; '
+const UNREADABLE_SCOPE = 'the afk guard cannot read the source scope for this Orchestra task; '
   + 'check the project paths or the complete Git diff and retry';
 
 // The answer of Claude Code's afk door to a Codex PreToolUse or
@@ -38,7 +37,7 @@ const UNREADABLE_SCOPE = 'the afk guard cannot read the source scope for this Cl
 // doorCalls makes of it: the first refusal as the door gives it, so a patch
 // is refused when any of its paths is; a PermissionRequest's allow as the
 // door gives it; no answer for a PreToolUse it allows, which Codex runs as
-// called. A patch or Claude task whose paths cannot be read is refused. With no run or an
+// called. A patch or Orchestra task whose paths cannot be read is refused. With no run or an
 // ended one, no program runs and nothing is answered; a run state that is not one goes to the
 // door, which fails on it. A door run that fails or passes the time limit
 // throws, which the hook's registration turns into a block in a repository
@@ -52,10 +51,10 @@ export function answerDoor(hook: Hook): Fields | undefined {
     return undefined;
   }
 
-  // Only a known Claude job can be read or stopped here, even after the switch goes off.
-  // These operations address the local ledger and controller and cannot start another task.
+  // Reading or stopping a job reaches this session's ledger alone, which names an id it does not
+  // hold, and starts nothing.
   if (run.kind === 'active' && Date.now() < Date.parse(run.run.deadline)
-    && isClaudeControl(hook)) {
+    && CONTROLS.some((control) => control === hook.input.tool_name)) {
     return hook.event === PERMISSION_REQUEST ? { hookSpecificOutput: {
       hookEventName: hook.event, decision: { behavior: 'allow' },
     } } : undefined;
@@ -68,14 +67,6 @@ export function answerDoor(hook: Hook): Fields | undefined {
   } finally {
     release();
   }
-}
-
-function isClaudeControl({ input, runtime }: Hook): boolean {
-  const { tool_name: name, tool_input: args } = input;
-
-  return typeof name === 'string' && CONTROLS.includes(name) && isRecord(args)
-    && typeof args.id === 'string' && snapshot(join(runtime, 'orchestra')).jobs
-    .some((job) => job.id === args.id && job.role === 'claude' && isUse(job.use));
 }
 
 // Yield the nested-session check before reading the scope. Dispatch checks the current
@@ -106,6 +97,20 @@ function* doorCalls(hook: Hook, runId: string | undefined): Generator<Fields | s
           { runId, tree: reads.tree });
       }
     }
+
+    return;
+  }
+
+  const worker = workerCalls(hook);
+
+  if (worker.kind === 'unreadable') {
+    yield `${ UNREADABLE_SCOPE }: ${ worker.cause }`;
+
+    return;
+  }
+
+  if (worker.kind === 'calls') {
+    yield* worker.calls;
 
     return;
   }

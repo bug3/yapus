@@ -142,12 +142,12 @@ test('AFK refuses a Claude bug hunt when the diff scope is incomplete', (t) => {
   writeFileSync(join(place.repo, 'untracked.txt'), 'outside the diff\n');
 
   assert.match(JSON.stringify(startClaude(place, { use: 'bug-hunt' })),
-    /"permissionDecision":"deny".*cannot read the source scope for this Claude task/u);
+    /"permissionDecision":"deny".*cannot read the source scope for this Orchestra task/u);
 });
 
 test('AFK refuses a Claude task when its named scope cannot be read', (t) => {
   const place = startRun(t);
 
   assert.match(JSON.stringify(startClaude(place, { use: 'hands', paths: ['tracked.txt', 1] })),
-    /"permissionDecision":"deny".*cannot read the source scope for this Claude task/u);
+    /"permissionDecision":"deny".*cannot read the source scope for this Orchestra task/u);
 });

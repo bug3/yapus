@@ -188,8 +188,7 @@ test('packaged AFK gives the Claude task to the subscription guard and keeps oth
     assert.match(note, /no plan slice names.*role claude.*hands/);
     assert.doesNotMatch(note, /orchestra:codex/);
     assert.equal(door(place, 'start', { role: 'claude', use: 'companion' }), undefined);
-    assert.match(JSON.stringify(door(place, 'start', { role: 'builder' })), /deny/);
-    assert.match(JSON.stringify(door(place, 'result', { id: 'not-a-job' })), /deny/);
+    assert.match(JSON.stringify(door(place, 'start', { role: 'mcp-operator' })), /deny/);
     const { id } = reserve(join(place.home, 'runtime/orchestra'), {
       role: 'claude', call: 'a', use: 'companion', capacity: 4, limit: 5,
       generation: 1, tree: '',
