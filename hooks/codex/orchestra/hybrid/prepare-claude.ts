@@ -13,7 +13,10 @@ import { sources, type Snapshot } from '../roles/sources.ts';
 import { isUse, type Use, uses } from './uses.ts';
 
 const MAX_BRIEF = 8000;
-const PRIVATE = /(?:^|\/)(?:\.ssh|\.aws|\.gnupg|\.claude|\.codex|\.yapus(?!\/plans\/)|\.npmrc|\.netrc|\.envrc|id_rsa|id_ed25519|credentials(?:\.json)?)(?:\/|$)|\.(?:p12|pfx)$/iu;
+// A repository shares its instructions as Markdown in four folders of .claude. Everything else
+// there can be state, a setting or a login.
+const PRIVATE_FOLDER = /(?:^|\/)(?:\.ssh|\.aws|\.gnupg|\.codex|\.claude(?!\/(?:agents|commands|rules|skills)\/.+\.md$)|\.yapus(?!\/plans\/))(?:\/|$)/iu;
+const PRIVATE_FILE = /(?:^|\/)(?:\.docker\/config\.json|\.kube\/config|\.npmrc|[._]netrc|\.envrc|\.pypirc|\.pgpass|\.git-credentials|\.htpasswd|id_(?:rsa|dsa|ecdsa|ed25519)(?:_sk)?|\.?credentials(?:\.(?:json|ya?ml|toml|ini))?)(?:\/|$)|\.(?:p12|pfx|jks|keystore)$/iu;
 
 interface Task {
   readonly use: Use;
@@ -72,8 +75,12 @@ export function prepareClaude(request: Invocation): Task {
     }
   }
 
-  if (change.paths.some((path) => isPrivatePath(path) || PRIVATE.test(path))) {
-    throw new Error('Do not send private state or credential files to Claude');
+  const held = change.paths.filter((path) =>
+    isPrivatePath(path) || PRIVATE_FOLDER.test(path) || PRIVATE_FILE.test(path));
+
+  if (held.length > 0) {
+    throw new Error(`Do not send private state or credential files to Claude: ${
+      held.join(', ') }`);
   }
 
   const input = JSON.stringify({ use, task: uses[use], criteria,

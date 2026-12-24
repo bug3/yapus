@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
-import { existsSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { existsSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { checkCommand } from '../../../hooks/codex/orchestra/check-command.ts';
 import { agentReport } from '../../../hooks/codex/orchestra/commands/agent-report.ts';
@@ -11,6 +11,7 @@ import { writeRecord } from '../../../hooks/shared/files/write-record.ts';
 import { MODE } from '../../../hooks/shared/settings/read-mode.ts';
 import { LIMIT } from '../../../hooks/shared/settings/read-limit.ts';
 import { writeSetting } from '../../../hooks/shared/settings/write-setting.ts';
+import { runGit } from '../../helpers/run-git.ts';
 import { BEFORE } from '../fixtures/make-lab.ts';
 import { fixture } from './fixture.ts';
 
@@ -41,6 +42,44 @@ test('refuses unknown uses, private paths, links and project files in web work',
   await assert.rejects(lab.start('hands', { paths: ['link'] }), /regular/);
   await assert.rejects(lab.start('deep-dive', PATHS), /public/);
   assert.equal(existsSync(lab.log), false);
+});
+
+test('names each credential file a Claude task would send and starts nothing', async (t) => {
+  const lab = fixture(t);
+  const held = ['deploy/id_ecdsa', '.git-credentials', '.pypirc', '.pgpass', '.docker/config.json',
+    '.kube/config', 'config/credentials.yml', 'release.jks', '.claude/settings.local.json',
+    '.claude/skills/deploy/.credentials.json', '.claude/skills/deploy/token.txt'];
+
+  lab.enable();
+  held.map((path) => join(lab.cwd, path)).forEach((path) => {
+    mkdirSync(dirname(path), { recursive: true });
+    writeFileSync(path, 'secret\n');
+  });
+  await assert.rejects(lab.start('blind-design', { paths: [SOURCE, ...held] }), {
+    message: `Do not send private state or credential files to Claude: ${ held.join(', ') }`,
+  });
+  assert.equal(existsSync(lab.log), false);
+});
+
+test('a hunt whose diff holds a credential file starts nothing', async (t) => {
+  const lab = fixture(t);
+
+  lab.enable();
+  writeFileSync(join(lab.cwd, '.pypirc'), 'secret\n');
+  runGit(['add', '.pypirc'], lab.cwd);
+  await assert.rejects(lab.start('bug-hunt'), /to Claude: \.pypirc$/);
+  assert.equal(existsSync(lab.log), false);
+});
+
+test('sends the instructions a repository shares under .claude', async (t) => {
+  const lab = fixture(t);
+  const path = '.claude/rules/code.md';
+
+  lab.enable();
+  mkdirSync(join(lab.cwd, '.claude/rules'), { recursive: true });
+  writeFileSync(join(lab.cwd, path), 'Name each failure.\n');
+  assert.equal((await lab.result(await lab.start('blind-design', { paths: [path] }))).verdict,
+    'DONE');
 });
 
 test('a billed account cannot receive the task or appear in an error', async (t) => {

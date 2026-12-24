@@ -50,7 +50,7 @@ export function sources(cwd: string, paths: unknown, canCreate = false): Snapsho
     const full = join(cwd, path);
 
     if (isPrivatePath(path)) {
-      throw new Error('Do not send private state or credential files to a worker');
+      throw new Error(`Do not send private state or credential files to a worker: ${ path }`);
     }
 
     if (canCreate && !existsSync(full)) {
