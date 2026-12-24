@@ -11,6 +11,7 @@ import { workerRules } from './worker-rules.ts';
 import type { Invocation } from '../register.ts';
 import { headerNotes } from '../review/encode-headers.ts';
 import { type Change, readChange } from '../review/read-change.ts';
+import { readFinishReview, type Review } from '../review/read-finish-review.ts';
 import { reviewTask } from '../review/review-task.ts';
 import { verdict } from '../review/verdict.ts';
 import { isRole, type Role, roles } from './roles.ts';
@@ -26,6 +27,7 @@ const PATCH_MARKER =
 
 export interface Prepared {
   readonly role: Role;
+  readonly review?: Review;
   readonly change: Change & { readonly planDigest?: string;
     readonly assignment?: { readonly plan: string; readonly slice: string } };
   readonly instructions: string;
@@ -70,11 +72,18 @@ export function prepareTask(request: Invocation): Prepared {
   const source = readFileSync(path, 'utf8');
 
   if (role === 'diff-reviewer') {
-    const change = readChange(initial, env, typeof args.base === 'string' ? args.base : undefined);
+    const finish = args.finishItem === undefined ? undefined
+      : readFinishReview(request, args.finishItem);
+    const change = finish?.change
+      ?? readChange(initial, env, typeof args.base === 'string' ? args.base : undefined);
+
+    const brief = finish === undefined ? request
+      : { ...request, args: { criteria: finish.criteria } };
 
     return {
       role, timeout, webSearch, change, structured: false,
-      ...reviewTask(request, change, section(source, JUDGING)),
+      ...finish === undefined ? {} : { review: finish.review },
+      ...reviewTask(brief, change, section(source, JUDGING)),
     };
   }
 

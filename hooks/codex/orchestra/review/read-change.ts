@@ -1,7 +1,10 @@
+import { isUtf8 } from 'node:buffer';
 import { createHash } from 'node:crypto';
 import { lstatSync, readdirSync, realpathSync } from 'node:fs';
 import { join } from 'node:path';
-import { runGit } from '../../../shared/git/run-git.ts';
+import { spawnWithInput } from '../../../shared/spawn/spawn-with-input.ts';
+import { validPath } from '../../session/valid-path.ts';
+import { runGit, withoutGitVariables } from '../../../shared/git/run-git.ts';
 import { hashText } from '../../../shared/files/hash-text.ts';
 import { projectIdentity } from '../../../shared/history/project-identity.ts';
 import { encodeHeaders } from './encode-headers.ts';
@@ -22,7 +25,9 @@ const GITLINKS = '--ignore-submodules=dirty';
 const STAGE = ['ls-files', '--stage', '-z'] as const;
 const STATUS = ['status', '--porcelain=v2', '-z', '--no-renames', '--untracked-files=all',
   GITLINKS] as const;
+const PATCH_TIMEOUT_MS = 5000;
 const SUBMODULE_TIMEOUT_MS = 5000;
+const BINARY = /(?:^|\n)(?:Binary files |GIT binary patch\n)/u;
 const INCOMPLETE = 'Cannot review an incomplete or binary diff';
 
 // A sparse checkout normally leaves skip-worktree paths absent.
@@ -95,8 +100,56 @@ function readPatch(output: string): { paths: string[]; text: string } {
     throw new Error(INCOMPLETE);
   }
 
+  return { paths: patchPaths(output.slice(0, end)), text };
+}
+
+// Git reads the names from the supplied patch without applying it. A rename's
+// numstat names the destination alone, so also read the patch in reverse.
+export function readPreparedPatch(
+  cwd: string, env: NodeJS.ProcessEnv, { text, tree }: Pick<Change, 'text' | 'tree'>,
+): Change {
+  if (Buffer.byteLength(text) > MAX_BYTES || !text.endsWith('\n') || text.includes('\0')
+    || BINARY.test(text)) {
+    throw new Error(INCOMPLETE);
+  }
+
+  // With diff.noprefix the header repeats the bare name. For a rename
+  // or copy, Git gives both bare names separately in the extended header.
+  const headers = text.split(/(?:^|\n)diff --git /u).slice(1);
+  const first = headers[0] ?? '';
+  const names = first.slice(0, first.indexOf('\n'));
+  const moved = /\n(?:rename|copy) from ([^\n]+)\n(?:rename|copy) to ([^\n]+)(?:\n|$)/u.exec(first);
+  const isBare = moved === null ? /^(.+) \1$/su.test(names)
+    : names === moved.slice(1).join(' ');
+  const strip = isBare ? '-p0' : '-p1';
+  const paths = [[], ['--reverse']].flatMap((flags) => {
+    const read = spawnWithInput('git', ['apply', '--numstat', '-z', strip, ...flags], {
+      cwd, env: withoutGitVariables(env), input: text, timeout: PATCH_TIMEOUT_MS,
+    });
+
+    if (read.status !== 0 || !isUtf8(read.stdout)) {
+      throw new Error(INCOMPLETE);
+    }
+
+    const stats = String(read.stdout);
+
+    if (stats.split('\0').length !== headers.length + 1) {
+      throw new Error(INCOMPLETE);
+    }
+
+    return patchPaths(stats.slice(0, -1));
+  });
+
+  if (!paths.every(validPath)) {
+    throw new Error(INCOMPLETE);
+  }
+
+  return { text, paths: [...new Set(paths)].sort(), tree };
+}
+
+function patchPaths(stats: string): string[] {
   let names = 0;
-  const paths = output.slice(0, end).split('\0').flatMap((field) => {
+  const paths = stats.split('\0').flatMap((field) => {
     if (names > 0) {
       names--;
 
@@ -123,7 +176,7 @@ function readPatch(output: string): { paths: string[]; text: string } {
     throw new Error(INCOMPLETE);
   }
 
-  return { paths: [...new Set(paths)].sort(), text };
+  return [...new Set(paths)].sort();
 }
 
 function diffStart(base: string | undefined): string {
@@ -172,7 +225,7 @@ export function readChange(cwd: string, env: NodeJS.ProcessEnv, base?: string): 
   const text = Buffer.byteLength(raw) > MAX_BYTES ? encodeHeaders(raw) : raw;
 
   if (Buffer.byteLength(text) > MAX_BYTES
-    || /(?:^|\n)(?:Binary files |GIT binary patch\n)/.test(raw)) {
+    || BINARY.test(raw)) {
     throw new Error(INCOMPLETE);
   }
 

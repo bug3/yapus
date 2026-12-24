@@ -126,7 +126,7 @@ export async function dispatch(
 
   const isReview = job.verdict !== undefined && ['diff-reviewer', 'bug-hunter'].includes(job.role);
 
-  if (isReview && !isCurrent(request, job)) {
+  if (isReview && job.review === undefined && !isCurrent(request, job)) {
     // The findings of a REWORK stay open after the tree changed, as after a commit.
     return { id, state: 'stale', detail: 'The reviewed tree changed. Request a new review',
       ...name === 'result' && job.verdict === 'REWORK' ? { text: job.text } : {} };
@@ -251,6 +251,10 @@ function launch(request: Invocation, jobs: Jobs, open: typeof openWorker): Field
     throw new Error('Invalid launch limit');
   }
 
+  if (args.finishItem !== undefined && args.role !== 'diff-reviewer') {
+    throw new Error('Use finishItem only with diff-reviewer');
+  }
+
   const direct = localAnswer(request, directory);
 
   if (direct !== undefined) {
@@ -280,6 +284,7 @@ function launch(request: Invocation, jobs: Jobs, open: typeof openWorker): Field
   const admission = reserve(directory, {
     call, role, selection, limit, capacity: CAPACITY, generation, tree: change.tree,
     paths: change.paths,
+    ...task.review === undefined ? {} : { review: task.review },
     ...change.content === undefined ? {} : { content: change.content },
     ...slot === undefined ? {} : { slot },
     ...role === 'diff-reviewer' ? author(directory, change.paths, request) : {},
@@ -426,7 +431,9 @@ async function propose(request: Invocation, task: Prepared, work: Work): Promise
     ...task, judge(answer) {
       const decision = validateAnswer(task, answer);
 
-      if (decision === '' || prepareTask(request).change.tree !== task.change.tree) {
+      // The finish check judges currency against the snapshot reserved at start.
+      if (decision === '' || (task.review === undefined
+        && prepareTask(request).change.tree !== task.change.tree)) {
         throw new Error('Incomplete answer or changed worktree');
       }
 

@@ -12,6 +12,10 @@ import {
   endReservation, ledger, recordFolder, reserve, settle, snapshot, splitByCharge,
 } from '../../../hooks/codex/orchestra/jobs/ledger.ts';
 import type { Invocation } from '../../../hooks/codex/orchestra/register.ts';
+import { getTools } from '../../../hooks/codex/orchestra/mcp/get-tools.ts';
+import { prepareTask } from '../../../hooks/codex/orchestra/roles/prepare-task.ts';
+import { workerCalls } from '../../../hooks/codex/autonomia/afk/door/worker-calls.ts';
+import { verdict } from '../../../hooks/codex/orchestra/review/verdict.ts';
 import { readChange } from '../../../hooks/codex/orchestra/review/read-change.ts';
 import { isRole } from '../../../hooks/codex/orchestra/roles/roles.ts';
 import { sources } from '../../../hooks/codex/orchestra/roles/sources.ts';
@@ -25,6 +29,9 @@ import {
 } from '../../../hooks/shared/history/work-record.ts';
 import { readMode } from '../../../hooks/shared/settings/read-mode.ts';
 import { codexStateRoot } from '../../../hooks/shared/store/layout/machine-store.ts';
+import { writeRunState } from '../../../hooks/claude/autonomia/afk/state/write-run-state.ts';
+import { getRunState } from '../../hooks/claude/shared/afk/helpers/make-afk-run.ts';
+import { writeReview } from '../autonomia/hooks/helpers/write-review.ts';
 import { runGit } from '../../helpers/run-git.ts';
 import { type Lab, makeLab } from '../fixtures/make-lab.ts';
 
@@ -167,6 +174,194 @@ function call(lab: Lab, name: string, id: string): Invocation {
     mode: '', env: lab.env,
   };
 }
+
+const PATCH = 'diff --git a/new file b/new file\nnew file mode 100644\n'
+  + '--- /dev/null\n+++ b/new file\t\n@@ -0,0 +1 @@\n+added\n';
+
+function finishRequest(lab: Lab, patch = PATCH) {
+  const request = call(lab, 'start', '');
+  const state = getRunState(lab.cwd, request.session, new Date().toISOString());
+  const dataDir = codexStateRoot(lab.env);
+
+  setOption({ dataDir, sessionId: request.session }, 'switch', ['on']);
+  writeRunState(dataDir, request.session, state);
+  const hash = writeReview(state.runDirectory, patch);
+
+  writeFileSync(join(lab.cwd, 'src/words.ts'), 'outside\n');
+  writeFileSync(join(lab.cwd, '.git/info/exclude'), '.yapus/\n');
+
+  return {
+    state, hash, request: {
+      ...request, plugin: join(import.meta.dirname, '../../..'), effort: 'high', model: 'parent',
+      args: { role: 'diff-reviewer', criteria: 'wrong', finishItem: 'F1' },
+    },
+  };
+}
+
+test('advertises finishItem on start', () => {
+  assert.partialDeepStrictEqual(getTools()[0], {
+    name: 'start', inputSchema: { properties: { finishItem: { type: 'string' } } },
+  });
+});
+
+test('reviews the prepared patch against the finish item and reserves its judge', async (t) => {
+  const lab = makeLab(t);
+  const { state, hash, request } = finishRequest(lab);
+  const task = prepareTask(request);
+
+  assert.deepEqual(JSON.parse(task.input), {
+    criteria: 'Keep the parser backwards compatible', diff: PATCH,
+  });
+  const jobs = new Map<string, AbortController>();
+  const { id } = await dispatch(request, jobs, (parent, opening, notify) => {
+    assert.equal(parent.session, 'current');
+    opening.started('worker');
+
+    return Promise.resolve({
+      threadId: 'worker', close: () => Promise.resolve(), server: {
+        close: () => undefined, stopped: new Promise<void>(() => undefined),
+        call() {
+          notify('item/completed', {
+            threadId: 'worker', item: { type: 'agentMessage', text: 'APPROVE' },
+          });
+          notify('turn/completed', {
+            threadId: 'worker', turn: { id: 'turn', status: 'completed' },
+          });
+
+          return Promise.resolve({ turn: { id: 'turn' } });
+        },
+      },
+    });
+  });
+  const directory = join(lab.root, 'orchestra');
+
+  assert.partialDeepStrictEqual(snapshot(directory).jobs[0], {
+    id, paths: ['new file'], review: { runId: state.runId, item: 'F1', judgeRow: 1, hash },
+  });
+  const answer = await dispatch(call(lab, 'result', String(id)), jobs);
+
+  assert.equal(answer.verdict, 'APPROVE');
+  assert.equal((await dispatch({ ...request, call: 'again' }, jobs,
+    () => Promise.reject(new Error('duplicate start')))).state, 'duplicate');
+});
+
+function guardedFiles(request: Invocation) {
+  const guarded = workerCalls({
+    ...request, home: request.env.HOME ?? '', event: 'PreToolUse',
+    root: request.plugin, version: '1', dependencies: [],
+    input: { tool_name: 'mcp__yapus_orchestra__start', tool_input: request.args },
+  });
+
+  assert.equal(guarded.kind, 'calls');
+
+  return guarded.calls.map((read) => read.tool_input);
+}
+
+function fromSubdirectory(lab: Lab, patch: string): Invocation {
+  const { state, request } = finishRequest(lab, patch);
+  const initial = join(lab.cwd, 'src');
+
+  writeRunState(codexStateRoot(lab.env), request.session, {
+    ...state, workRoot: initial, projectRoot: initial,
+  });
+
+  return { ...request, initial };
+}
+
+const INSIDE = PATCH.replaceAll('new file\t', 'src/a.ts\t').replace(
+  'a/new file b/new file', 'a/src/a.ts b/src/a.ts');
+const PRIVATE = '.yapus/memory/x';
+
+test('guards every prepared path from the top when the session began below it', (t) => {
+  const lab = makeLab(t);
+  const request = fromSubdirectory(lab, INSIDE + PATCH);
+
+  assert.deepEqual(guardedFiles(request), [
+    { file_path: join(lab.cwd, 'new file') }, { file_path: join(lab.cwd, 'src/a.ts') },
+  ]);
+  assert.deepEqual(prepareTask(request).change.paths, ['new file', 'src/a.ts']);
+});
+
+test('refuses a private path outside the session subdirectory', async (t) => {
+  const request = fromSubdirectory(makeLab(t), INSIDE + INSIDE.replaceAll('src/a.ts', PRIVATE));
+
+  await assert.rejects(dispatch(request, new Map(), () => Promise.reject(new Error('sent'))),
+    /private state/u);
+});
+
+function withoutPrefixes(lab: Lab, path: string) {
+  runGit(['config', 'diff.noprefix', 'true'], lab.cwd);
+  mkdirSync(join(lab.cwd, '.yapus/memory'), { recursive: true });
+  writeFileSync(join(lab.cwd, path), 'new\n');
+  runGit(['add', '-f', path], lab.cwd);
+
+  return finishRequest(lab, runGit(['diff', '--cached', '--binary'], lab.cwd)).request;
+}
+
+test('guards the complete prepared path with diff.noprefix', (t) => {
+  const lab = makeLab(t);
+
+  assert.deepEqual(guardedFiles(withoutPrefixes(lab, 'src/a.ts')),
+    [{ file_path: join(lab.cwd, 'src/a.ts') }]);
+});
+
+test('takes a REWORK on the complete prepared path with diff.noprefix', (t) => {
+  const { change } = prepareTask(withoutPrefixes(makeLab(t), 'src/a.ts'));
+
+  assert.equal(verdict('REWORK\nsrc/a.ts:1 loses a word', change.paths), 'REWORK');
+});
+
+test('refuses a private prepared path with diff.noprefix', async (t) => {
+  const request = withoutPrefixes(makeLab(t), PRIVATE);
+
+  await assert.rejects(dispatch(request, new Map(), () => Promise.reject(new Error('sent'))),
+    /private state/u);
+});
+
+test('reads a prepared root file with diff.noprefix', (t) => {
+  const { change } = prepareTask(withoutPrefixes(makeLab(t), 'root'));
+
+  assert.deepEqual(change.paths, ['root']);
+});
+
+test('keeps a binary marker after a carriage return inside a content line', (t) => {
+  const { request } = finishRequest(makeLab(t), PATCH.replace('added', 'text\rBinary files x'));
+
+  assert.deepEqual(prepareTask(request).change.paths, ['new file']);
+});
+
+test('refuses a changed judge file before launching the reviewer', (t) => {
+  const { state, request } = finishRequest(makeLab(t));
+
+  writeFileSync(join(state.runDirectory, 'judge/F1.diff'), PATCH.replace('added', 'edited'));
+  assert.throws(() => prepareTask(request), /judge/u);
+});
+
+test('refuses a private path on the old side of a prepared rename', async (t) => {
+  const { request } = finishRequest(makeLab(t), 'diff --git a/.yapus/memory/old b/new\n'
+    + 'similarity index 100%\nrename from .yapus/memory/old\nrename to new\n');
+
+  await assert.rejects(dispatch(request, new Map(), () => Promise.reject(new Error('sent'))),
+    /private state/u);
+});
+
+test('refuses an oversized prepared patch', (t) => {
+  const { request } = finishRequest(makeLab(t), PATCH.replace('added', 'a'.repeat(128 * 1024)));
+
+  assert.throws(() => prepareTask(request), /incomplete/u);
+});
+
+test('refuses finishItem for another role or a revision', async (t) => {
+  const { request } = finishRequest(makeLab(t));
+  const open = () => Promise.reject(new Error('sent'));
+
+  await assert.rejects(dispatch({
+    ...request, args: { ...request.args, role: 'web-researcher' },
+  }, new Map(), open), /finishItem/u);
+  await assert.rejects(dispatch({
+    ...request, args: { ...request.args, finishItem: 'R0' },
+  }, new Map(), open), /finishItem/u);
+});
 
 test('reads a finished review as stale once a commit empties its diff', async (t) => {
   const lab = makeLab(t);

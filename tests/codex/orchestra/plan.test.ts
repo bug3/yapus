@@ -738,6 +738,33 @@ test('the stop gate takes no APPROVE while the index holds another version of th
   assert.equal(stopReview(stop)?.decision, 'block');
 });
 
+const BOUND = { runId: 'run', item: 'F1', judgeRow: 1, hash: 'a'.repeat(64) } as const;
+
+test('a finish item APPROVE leaves an ordinary REWORK open', (t) => {
+  const lab = makeLab(t);
+
+  stopReview(gate(lab));
+  writeWords(lab.cwd, 148);
+  const earlier = reviewJob(lab, 'REWORK');
+
+  writeWords(lab.cwd, 20);
+  writeJobs(lab, [earlier, {
+    ...reviewJob(lab, 'APPROVE'), id: 'b', review: BOUND, tree: BOUND.hash, content: undefined,
+  }]);
+  assert.equal(stopReview({ ...gate(lab), event: 'Stop' })?.decision, 'block');
+});
+
+test('a finish item REWORK requests no checkout review', (t) => {
+  const lab = makeLab(t);
+
+  stopReview(gate(lab));
+  writeWords(lab.cwd, 20);
+  writeJobs(lab, [{
+    ...reviewJob(lab, 'REWORK'), review: BOUND, tree: BOUND.hash, content: undefined,
+  }]);
+  assert.equal(stopReview({ ...gate(lab), event: 'Stop' }), undefined);
+});
+
 test('the stop gate keeps a repair owed when an APPROVE read another file', (t) => {
   const lab = makeLab(t);
 

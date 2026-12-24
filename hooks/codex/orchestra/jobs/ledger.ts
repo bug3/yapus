@@ -8,6 +8,7 @@ import { isRecord } from '../../../shared/is-record.ts';
 import { readRecord } from '../../../shared/files/read-record.ts';
 import { writeRecord } from '../../../shared/files/write-record.ts';
 import { withLock } from '../../../shared/files/with-lock.ts';
+import { FINISH_ITEM, type Review } from '../review/read-finish-review.ts';
 import type { Selection } from '../roles/select-worker.ts';
 import type { Use } from '../hybrid/uses.ts';
 import type { Folder, Landing } from '../worker/job-folder.ts';
@@ -27,6 +28,7 @@ export const NATIVE_ROLE = 'mcp-operator';
 type Recorded = Folder & Partial<Landing>;
 
 interface Request {
+  readonly review?: Review;
   readonly use?: Use;
   readonly selection?: Selection;
   readonly slot?: WorkSlot;
@@ -175,9 +177,17 @@ function readLedger(directory: string): Saved {
   };
 }
 
+function isReview(review: unknown): review is Review {
+  return isRecord(review) && typeof review.runId === 'string'
+    && typeof review.item === 'string' && FINISH_ITEM.test(review.item)
+    && typeof review.judgeRow === 'number' && Number.isSafeInteger(review.judgeRow)
+    && review.judgeRow > 0 && typeof review.hash === 'string' && /^[a-f0-9]{64}$/u.test(review.hash);
+}
+
 function isJob(job: unknown): job is Job {
   return isRecord(job) && typeof job.id === 'string' && typeof job.call === 'string'
     && typeof job.role === 'string' && typeof job.tree === 'string'
+    && (job.review === undefined || (job.role === 'diff-reviewer' && isReview(job.review)))
     && typeof job.state === 'string' && typeof job.generation === 'number'
     && ['reserved', 'running', 'completed', 'failed', 'cancelled', 'unknown'].includes(job.state)
     && (job.route === undefined || job.route === 'native')
@@ -266,8 +276,11 @@ export function reserve(directory: string, request: Request): Admission {
   return withLock(directory, () => {
     const saved = recover(directory, readLedger(directory));
     const { jobs } = saved;
-    const old = jobs.find((job) => job.call === request.call)
-      ?? saved.failedStarts?.find((job) => job.call === request.call);
+    const { review } = request;
+    const matches = (job: Job) => job.call === request.call || (review !== undefined
+      && job.review?.runId === review.runId && job.review.item === review.item
+      && job.review.hash === review.hash);
+    const old = jobs.find(matches) ?? saved.failedStarts?.find(matches);
 
     if (old !== undefined) {
       writeRecord(ledger(directory), { ...saved, repeats: saved.repeats + 1 });
