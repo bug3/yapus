@@ -13,6 +13,7 @@ import { guardReasons } from '../../../../hooks/claude/autonomia/afk/guard/bash/
 import { writeRunState } from '../../../../hooks/claude/autonomia/afk/state/write-run-state.ts';
 import { readRunRows } from '../../../../hooks/claude/shared/afk/record/read-run-rows.ts';
 import { makeAfkRun } from '../../../hooks/claude/shared/afk/helpers/make-afk-run.ts';
+import { writeReview } from './helpers/write-review.ts';
 import { makeTempDir } from '../../../helpers/make-temp-dir.ts';
 
 const TRACKED = 'tracked.txt';
@@ -350,6 +351,7 @@ const WORKERS: readonly (readonly [string, Fields])[] = [
   ['a builder of a new file', start('builder', { paths: ['src/new.ts'] })],
   ['a review of the diff', start('diff-reviewer')],
   ['a web question', start('web-researcher')],
+  ['a runner with a command only in criteria', start('runner', { criteria: 'git push' })],
   ['a check', start('runner', { command: 'npm test' })],
   ['a dive', dive({ question: 'Where is it?', paths: [TRACKED] },
     { lane: 'web', question: 'What is Node?' })],
@@ -385,6 +387,21 @@ for (const [name, call, reason] of KEPT_OUT) {
     assert.match(String(reasonOf(preToolUse(makeCodexRun(t), call))), reason);
   });
 }
+
+test('guards the paths in the prepared diff even outside the current change', (t) => {
+  const run = makeCodexRun(t);
+  const call = start('diff-reviewer', { finishItem: 'F1' });
+
+  writeFileSync(join(run.workRoot, TRACKED), 'changed\n');
+  mkdirSync(join(run.workRoot, 'protected'));
+  symlinkSync(join(run.workRoot, 'protected'), join(run.env.HOME ?? '', '.ssh'));
+  writeReview(run.runDirectory, 'diff --git a/protected/file b/new\nsimilarity index 100%\n'
+    + 'rename from protected/file\nrename to new\n');
+  assert.match(String(reasonOf(preToolUse(run, call))), /credentials/u);
+  writeReview(run.runDirectory, 'diff --git a/start b/new\nsimilarity index 100%\n'
+    + 'rename from start\nrename to new\n');
+  assert.equal(preToolUse(run, call), undefined);
+});
 
 test('refuses a worker or a dive that a run would give credentials', (t) => {
   const run = makeCodexRun(t);

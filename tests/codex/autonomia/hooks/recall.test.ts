@@ -53,6 +53,7 @@ test('names the run text after a compaction during a run', (t) => {
 
   assert.match(JSON.stringify(answer), /Skip .*judge R0/u);
   assert.match(JSON.stringify(answer), /record direction/u);
+  assert.match(JSON.stringify(answer), /diff-reviewer.*finishItem.*result/u);
   assert.partialDeepStrictEqual(answer, { hookSpecificOutput: { hookEventName: 'SessionStart' } });
   assert.match(JSON.stringify(answer), new RegExp(`\`${ runText }\``, 'u'));
 });

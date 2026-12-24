@@ -16,6 +16,7 @@ import {
 import { type ProgramRun, runProgram } from '../run-program.ts';
 import { syncDecisions } from '../records/sync-decisions.ts';
 import { syncLaunches } from '../records/sync-launches.ts';
+import { syncVerdicts } from '../records/sync-verdicts.ts';
 import { skipJudges } from './skip-judges.ts';
 
 const PROGRAM = 'autonomia afk stop';
@@ -32,7 +33,7 @@ const MISSING = 'ENOENT';
 // The answer to a Codex Stop: while the session's run is active, Claude
 // Code's afk stop program judges the stop from the hook input with no
 // background task, through hooks/run.sh, with the state directory as its
-// plugin data directory, and its answer skips judge launches; stderr goes to
+// plugin data directory, and its answer skips direction reviews; stderr goes to
 // the error log. A failure to run it blocks with Claude Code's fallback, at
 // most 3 stops in a row, and passes after. After every stop of a session that
 // holds a run, the repository marker is cleared when its run has ended or is
@@ -97,7 +98,11 @@ function runStop(
     plugin: 'autonomia', name: `${ state.runId }_${ FALLBACKS }`,
   }, hook.session);
 
-  syncLaunches(hook, places.stateDir);
+  const jobs = syncLaunches(hook, places.stateDir);
+
+  const syncFailure = attempt(env, 'review verdicts could not be recorded', () => {
+    syncVerdicts(hook, state.runId, jobs);
+  });
 
   const release = holdMarker(places, new Date().toISOString());
   let run: ProgramRun;
@@ -121,7 +126,7 @@ function runStop(
   if (run.kind === 'exited' && run.status === 0) {
     const parsed = parseAnswer(run.stdout);
     const answer = parsed === undefined ? undefined : skipJudges(parsed, hook, {
-      stateDir: places.stateDir, runDirectory: state.runDirectory,
+      stateDir: places.stateDir, state, jobs, syncFailure,
     });
 
     attempt(env, 'the fallback counter could not be cleared', () => {
@@ -202,12 +207,18 @@ function readCount(path: string): string | undefined {
   }
 }
 
-// Runs the action; a failure goes to the error log, not to the answer.
-function attempt(env: NodeJS.ProcessEnv, failure: string, action: () => void): void {
+// Log a failure and return its cause to callers that can act on it.
+function attempt(env: NodeJS.ProcessEnv, failure: string, action: () => void): string | undefined {
   try {
     action();
+
+    return undefined;
   } catch (error) {
-    noteError(env, `${ failure }: ${ getFirstLine(error) }`);
+    const cause = `${ failure }: ${ getFirstLine(error) }`;
+
+    noteError(env, cause);
+
+    return cause;
   }
 }
 

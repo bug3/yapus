@@ -25,6 +25,8 @@ export function getTools(): readonly object[] {
             + 'brief and selected files, or the diff for bug-hunt. Omit paths for deep-dive.' },
         depth: { type: 'string', enum: ['standard', 'deep'] },
         tool: { type: 'string' }, call: { type: 'string' }, command: { type: 'string' },
+        finishItem: { type: 'string', description: 'For diff-reviewer only. Use the active '
+          + 'run\'s prepared patch and criterion for this finish item, such as F1.' },
         plan: { type: 'string' },
         work: { type: 'string' }, slice: { type: 'string' }, base: { type: 'string' },
         paths: { type: 'array', items: { type: 'string' },

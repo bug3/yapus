@@ -389,7 +389,7 @@ export function stopReview(hook: Hook): Fields | undefined {
   };
   const numstat = diff + untrackedRows;
   const huntNumstat = huntDiff + untrackedRows;
-  const { jobs } = snapshot(directory);
+  const jobs = snapshot(directory).jobs.filter((job) => job.review === undefined);
   // A repair is read whatever its size, until an APPROVE closes each REWORK.
   const rules = rulesOf(numstat, isHunt, isReworkOpen(jobs, paths(numstat)));
   const hunters = huntBase === base ? rules.hunters

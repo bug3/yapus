@@ -59,7 +59,9 @@ test('points the session to the saved run text within the context limit', async 
   assert.match(context, /record revise/u);
   assert.match(context, /record limit/u);
   assert.match(context, /record direction/u);
-  assert.match(context, /R<n>.*D<n>.*F<n>/u);
+  assert.match(context, /Skip .*R<n>.*D<n>/u);
+  assert.match(context, /Skip `record judge F<n>`.*Stop prepares/u);
+  assert.match(context, /diff-reviewer.*finishItem.*result/u);
   assert.match(readFileSync(runText, 'utf8'), /^# \/afk run\n/u);
   assert.equal(context.includes('# /afk run'), false);
   assert.match(getMessage(answer), /^\$autonomia:afk started the run /u);

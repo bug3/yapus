@@ -109,7 +109,7 @@ export function autonomia(): Entry {
     files: [
       program, 'hooks/codex/autonomia/afk/codex-note.md', 'hooks/run.sh',
       'hooks/node-check/main.ts',
-      ...['door', 'stop', 'prompt', 'command', 'recall', 'record', 'finish']
+      ...['door', 'stop', 'prompt', 'command', 'recall', 'record', 'finish', 'verdict/codex']
         .map((name) => `${ PROGRAMS }/${ name }/main.ts`),
       `${ PROGRAMS }/command/run.md`, `${ PROGRAMS }/recall/pointer.md`,
       // prompt/shell-step.sh is a link to this file, which the package refuses.

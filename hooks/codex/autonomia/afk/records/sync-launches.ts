@@ -17,13 +17,21 @@ const PLAN_ROW = /^SP?\d+$/u;
 // launches at each stop and report. Project the ledger into those two inputs
 // under the Codex state root. A missing or damaged ledger must not prevent a
 // finish check or undo.
-export function syncLaunches(hook: Hook, stateDir: string): void {
+export function syncLaunches(hook: Hook, stateDir: string): readonly Job[] {
   const agents = getSettingPath(stateDir, AGENTS);
   const launches = getSettingPath(stateDir, LAUNCHES, hook.session);
 
-  try {
-    const { charged, refunded } = splitByCharge(join(hook.runtime, 'orchestra'));
+  let ledger: ReturnType<typeof splitByCharge>;
 
+  try {
+    ledger = splitByCharge(join(hook.runtime, 'orchestra'));
+  } catch {
+    return [];
+  }
+
+  const { charged, refunded } = ledger;
+
+  try {
     if (charged.length + refunded.length > 0) {
       withLock(dirname(agents), () => {
         dropJobs(agents, hook.session, refunded);
@@ -34,6 +42,8 @@ export function syncLaunches(hook: Hook, stateDir: string): void {
   } catch {
     // The report and ready rows use the launches already recorded.
   }
+
+  return charged;
 }
 
 // Takes back the launch of a job recorded while its start was open, once the
