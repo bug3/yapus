@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { appendFileSync, mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { readStatus } from '../../../hooks/codex/autonomia/commands/read-status.ts';
@@ -33,6 +33,42 @@ test('shows the id, deadline and run directory of an active run', (t) => {
     phase: 'active', id: RUN_ID, deadline: DEADLINE, directory: runDirectoryOf(projectRoot),
   });
 });
+
+test('shows a run that waits with its questions, until a row of the run ends the wait', (t) => {
+  const stateDir = makeTempDir(t);
+  const projectRoot = join(stateDir, 'project');
+  const directory = runDirectoryOf(projectRoot);
+  const asks = [{ items: ['F1', 'F7'], question: 'May I end the run?' }];
+  const wait = { since: '2026-12-20T09:00:00.000Z', passed: 6, held: 1, total: 9, asks };
+  const run = { id: RUN_ID, deadline: DEADLINE, directory };
+  const row = (n: number, kind: string) => `${ JSON.stringify({ n, kind, time: wait.since }) }\n`;
+
+  writeRunState(stateDir, SESSION, getRunState(projectRoot, SESSION, STARTED_AT));
+  mkdirSync(directory, { recursive: true });
+  writeFileSync(join(directory, 'record.jsonl'), row(1, 'revision') + row(2, 'ask'));
+  writeFileSync(join(directory, 'waiting.json'), JSON.stringify({ ...wait, lastRow: 2 }));
+
+  assert.deepEqual(readStatus(stateDir, SESSION), {
+    phase: 'waiting', ...run, report: join(directory, 'return.md'), ...wait,
+    next: 'The person types an answer to go on, or $autonomia:afk off to end the run.',
+  });
+  appendFileSync(join(directory, 'record.jsonl'), row(3, 'reply'));
+  assert.deepEqual(readStatus(stateDir, SESSION), { phase: 'active', ...run });
+});
+
+for (const text of ['', '{"since":', 'null', '[]', '{"since":1}']) {
+  test(`shows an active run when its waiting.json holds ${ JSON.stringify(text) }`, (t) => {
+    const stateDir = makeTempDir(t);
+    const projectRoot = join(stateDir, 'project');
+    const directory = runDirectoryOf(projectRoot);
+
+    writeRunState(stateDir, SESSION, getRunState(projectRoot, SESSION, STARTED_AT));
+    mkdirSync(directory, { recursive: true });
+    writeFileSync(join(directory, 'waiting.json'), text);
+
+    assert.equal(readStatus(stateDir, SESSION).phase, 'active');
+  });
+}
 
 test('shows the report in the run directory of an ended run', (t) => {
   const stateDir = makeTempDir(t);

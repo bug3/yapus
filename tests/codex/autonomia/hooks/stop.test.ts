@@ -322,7 +322,8 @@ test('asks once on an unjudged review and lets the next stop wait', (t) => {
 
   assert.match(String(answer?.reason), /F1 unjudged/u);
   assert.doesNotMatch(String(answer?.reason), /record judge/u);
-  assert.equal(answerStop(hook), undefined);
+  assert.match(String(answerStop(hook)?.systemMessage),
+    /^AFK is waiting for you since .*\nF1: Which command can check the review items/u);
   assert.equal(readState(codexRun).endedAt, undefined);
   assert.deepEqual(readRunRows(run.state.runDirectory).map(({ kind }) => kind),
     ['revision', 'ask']);

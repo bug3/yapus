@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { existsSync, realpathSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, realpathSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { type TestContext, test } from 'node:test';
 import { afkPlaces, holdMarker } from '../../../../hooks/codex/autonomia/afk/afk-places.ts';
@@ -335,14 +335,79 @@ test('records async question titles and string options before refusing', (t) => 
     [['Which branch?', ['A', 'B']], ['Why?', []]]);
 });
 
-test('keeps the guard on Orchestra start and result calls', (t) => {
+function start(role: string, args: Fields = {}): Fields {
+  return { tool_name: 'mcp__yapus_orchestra__start',
+    tool_input: { role, criteria: 'Check the parser', ...args } };
+}
+
+function dive(...questions: readonly Fields[]): Fields {
+  return { tool_name: 'mcp__yapus_orchestra__dive',
+    tool_input: { plan: '2026-12/topic', questions } };
+}
+
+const WORKERS: readonly (readonly [string, Fields])[] = [
+  ['a reader of a file', start('reader', { paths: [TRACKED] })],
+  ['a builder of a new file', start('builder', { paths: ['src/new.ts'] })],
+  ['a review of the diff', start('diff-reviewer')],
+  ['a web question', start('web-researcher')],
+  ['a check', start('runner', { command: 'npm test' })],
+  ['a dive', dive({ question: 'Where is it?', paths: [TRACKED] },
+    { lane: 'web', question: 'What is Node?' })],
+];
+
+for (const [name, call] of WORKERS) {
+  test(`lets a run start ${ name }, also as an approval`, (t) => {
+    const run = makeCodexRun(t);
+
+    writeFileSync(join(run.workRoot, TRACKED), 'changed\n');
+
+    assert.equal(preToolUse(run, call), undefined);
+    assert.deepEqual(answerDoor(doorHook(run, 'PermissionRequest', call)), {
+      hookSpecificOutput: {
+        hookEventName: 'PermissionRequest', decision: { behavior: 'allow' },
+      },
+    });
+    assert.deepEqual(readRunRows(run.runDirectory), []);
+  });
+}
+
+const KEPT_OUT: readonly (readonly [string, Fields, RegExp])[] = [
+  ['a runner that pushes', start('runner', { command: 'git push' }), /push/u],
+  ['the operator of connected apps', start('mcp-operator'), /MCP tool/u],
+  ['a role it does not know', start('courier'), /MCP tool/u],
+  ['a path outside the project', start('reader', { paths: ['../other'] }), /relative file paths/u],
+  ['a review of no diff', start('diff-reviewer'), /The diff is empty/u],
+  ['a dive with no question', dive(), /names nothing to read/u],
+];
+
+for (const [name, call, reason] of KEPT_OUT) {
+  test(`refuses ${ name } in a run`, (t) => {
+    assert.match(String(reasonOf(preToolUse(makeCodexRun(t), call))), reason);
+  });
+}
+
+test('refuses a worker or a dive that a run would give credentials', (t) => {
+  const run = makeCodexRun(t);
+  const paths = [TRACKED, 'keys/id_ed25519'];
+
+  mkdirSync(join(run.workRoot, 'keys'));
+  symlinkSync(join(run.workRoot, 'keys'), join(run.env.HOME ?? '', '.ssh'));
+
+  assert.match(String(reasonOf(preToolUse(run, start('reader', { paths })))), /credentials/u);
+  assert.match(String(reasonOf(preToolUse(run, dive({ question: 'Which?', paths })))),
+    /credentials/u);
+});
+
+test('lets a run read and stop a job until its deadline', (t) => {
+  const poll = { tool_name: 'mcp__yapus_orchestra__result', tool_input: { id: 'job' } };
+  const stop = { tool_name: 'mcp__yapus_orchestra__cancel', tool_input: { id: 'job' } };
   const run = makeCodexRun(t);
 
-  const start = { tool_name: 'mcp__yapus_orchestra__start', tool_input: {} };
-  const poll = { tool_name: 'mcp__yapus_orchestra__result', tool_input: {} };
-
-  assert.notEqual(reasonOf(preToolUse(run, start)), undefined);
-  assert.notEqual(reasonOf(preToolUse(run, poll)), undefined);
+  assert.equal(preToolUse(run, poll), undefined);
+  assert.equal(preToolUse(run, stop), undefined);
+  assert.notEqual(reasonOf(preToolUse(
+    makeCodexRun(t, { deadline: new Date(Date.now() - 1000).toISOString() }), poll,
+  )), undefined);
 });
 
 test('answers no call of a session with no run or an ended run', (t) => {

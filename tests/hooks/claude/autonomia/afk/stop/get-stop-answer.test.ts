@@ -25,6 +25,9 @@ import {
 import {
   getStopAnswer,
 } from '../../../../../../hooks/claude/autonomia/afk/stop/get-stop-answer.ts';
+import type {
+  StopAnswer,
+} from '../../../../../../hooks/claude/autonomia/afk/stop/active/judge-stop.ts';
 import {
   countStopFailures,
   readStopFailures,
@@ -314,7 +317,7 @@ test('passes a waiting run\'s stop with no ready block and no direction facts', 
     await getStopAnswer(getStopInput(due, time)),
   ];
 
-  assert.deepEqual(answers, [PASS, PASS]);
+  assert.deepEqual(answers.map(getWaitPass), [PASS, PASS]);
   assert.deepEqual([hasReadyRow(ready), hasCheckRow(due)], [false, false]);
 });
 
@@ -576,8 +579,8 @@ test(
     const answer = await getStopAnswer(getStopInput(run, time, SHELL));
 
     assert.deepEqual(
-      [answer, readRunState(run.dataDir, run.sessionId), existsSync(lastStop)],
-      [{ kind: 'pass', detail: undefined }, { kind: 'run', state: run.state }, false],
+      [getWaitPass(answer), readRunState(run.dataDir, run.sessionId), existsSync(lastStop)],
+      [PASS, { kind: 'run', state: run.state }, false],
     );
   },
 );
@@ -674,7 +677,7 @@ test('lets a waiting run\'s stop pass with no finish check', async (t) => {
   appendRunRow(run.state.runDirectory, ASK_ROW, time);
   const answer = await getStopAnswer(getStopInput(run, time));
 
-  assert.deepEqual(answer, { kind: 'pass', detail: undefined });
+  assert.deepEqual(getWaitPass(answer), PASS);
   assert.deepEqual(
     [countMarks(marker), readRunState(run.dataDir, run.sessionId)],
     [1, { kind: 'run', state: run.state }],
@@ -692,7 +695,7 @@ test('runs the finish check once and passes a waiting run after the tree changes
   writeFileSync(join(run.projectRoot, 'new.txt'), 'new\n');
   const answer = await getStopAnswer(getStopInput(run, time));
 
-  assert.deepEqual([answer, countMarks(marker)], [{ kind: 'pass', detail: undefined }, 2]);
+  assert.deepEqual([getWaitPass(answer), countMarks(marker)], [PASS, 2]);
 });
 
 test('runs the finish check once and passes a run revised after its last check', async (t) => {
@@ -707,7 +710,7 @@ test('runs the finish check once and passes a run revised after its last check',
   appendRunRow(run.state.runDirectory, ASK_ROW, later);
   const answer = await getStopAnswer(getStopInput(run, later));
 
-  assert.deepEqual([answer, countMarks(marker)], [{ kind: 'pass', detail: undefined }, 2]);
+  assert.deepEqual([getWaitPass(answer), countMarks(marker)], [PASS, 2]);
 });
 
 test(
@@ -770,7 +773,7 @@ test(
     appendRunRow(run.state.runDirectory, VERDICT_ROW, later);
     const answer = await getStopAnswer(getStopInput(run, later));
 
-    assert.deepEqual([answer, countMarks(marker)], [{ kind: 'pass', detail: undefined }, 2]);
+    assert.deepEqual([getWaitPass(answer), countMarks(marker)], [PASS, 2]);
   },
 );
 
@@ -825,7 +828,7 @@ test('runs the finish check once after a reply when the item is asked again', as
   appendRunRow(run.state.runDirectory, ASK_ROW, later);
   const answer = await getStopAnswer(getStopInput(run, later));
 
-  assert.deepEqual([answer, countMarks(marker)], [{ kind: 'pass', detail: undefined }, 2]);
+  assert.deepEqual([getWaitPass(answer), countMarks(marker)], [PASS, 2]);
 });
 
 test('runs the finish check and blocks while a failing item no ask holds', async (t) => {
@@ -1165,6 +1168,14 @@ test('passes an input that is not a stop, naming the cause', async (t) => {
     detail: 'stdin is not a Stop or StopFailure input with session_id; the stop is let through',
   });
 });
+
+// The answer of a stop that passes as a wait, without the notice that says so.
+function getWaitPass(answer: StopAnswer): StopAnswer {
+  assert.ok(answer.kind === 'pass');
+  assert.match(answer.notice ?? '', /^AFK is waiting for you since /u);
+
+  return { kind: answer.kind, detail: answer.detail };
+}
 
 // A finish list of items with the ids, failing unless the exit code is 0,
 // each adding a line to the marker, a file outside the project, when its
