@@ -4,7 +4,10 @@ import { join } from 'node:path';
 import { test, type TestContext } from 'node:test';
 import { afkPlaces } from '../../../../hooks/codex/autonomia/afk/afk-places.ts';
 import { markRepository } from '../../../../hooks/codex/autonomia/afk/mark-repository.ts';
-import { ledger, reserve } from '../../../../hooks/codex/orchestra/jobs/ledger.ts';
+import { runProgram } from '../../../../hooks/codex/autonomia/afk/run-program.ts';
+import {
+  ledger, reserve, settle, snapshot,
+} from '../../../../hooks/codex/orchestra/jobs/ledger.ts';
 import type { Hook } from '../../../../hooks/codex/session/read-hook.ts';
 import {
   getRestorePointRef,
@@ -308,7 +311,283 @@ test('names a ready slice once and counts the Codex job once across stops', (t) 
     /Launches by agent type since the handover: 1 orchestra:builder\./u);
 });
 
-test('asks once on an unjudged review and lets the next stop wait', (t) => {
+const REVIEW = {
+  id: 'F1', text: 'read it', check: { kind: 'review', paths: ['tracked.txt'] },
+} as const;
+
+function reviewRun(t: TestContext): CodexRun {
+  const current = makeCodexRun(t);
+
+  writeFinish(current.run, { goals: GOALS, items: [REVIEW], fences: [] });
+  writeFileSync(join(current.run.workRoot, 'tracked.txt'), 'changed\n');
+
+  return current;
+}
+
+function judge({ hook, run }: CodexRun) {
+  const prepared = runProgram('record', [run.dataDir, SESSION, 'judge', 'F1'], {
+    stdin: '', env: hook.env, limitMs: 10000,
+  });
+
+  assert.ok(prepared.kind === 'exited' && prepared.status === 0);
+
+  return latestJudge(run);
+}
+
+function latestJudge(run: AfkRun) {
+  const row = readRunRows(run.state.runDirectory).at(-1);
+
+  assert.ok(row?.kind === 'judge' && typeof row.fields.hash === 'string');
+
+  return { runId: run.state.runId, item: 'F1', judgeRow: row.n, hash: row.fields.hash };
+}
+
+function startReview(hook: Hook, binding: {
+  readonly review?: ReturnType<typeof judge>; readonly call?: string;
+}) {
+  const directory = join(hook.runtime, 'orchestra');
+  const { id } = reserve(directory, {
+    role: 'diff-reviewer', generation: 1, tree: 'tree', limit: 4, capacity: 4,
+    call: 'bound', ...binding,
+  });
+
+  return { id, complete: (verdict: string) =>
+    settle(directory, id, { generation: 1, state: 'completed', verdict }) };
+}
+
+test('finishes on a bound APPROVE despite a change outside the reviewed paths', (t) => {
+  const current = reviewRun(t);
+  const { hook, run } = current;
+
+  answerStop(hook);
+  const review = latestJudge(run);
+  const job = startReview(hook, { review });
+
+  job.complete('APPROVE');
+  writeFileSync(join(run.workRoot, 'other.txt'), 'unrelated\n');
+  answerStop(hook);
+
+  assert.equal(readState(current).endReason, 'finished');
+  assert.partialDeepStrictEqual(readRunRows(run.state.runDirectory).at(-1)?.fields, {
+    kind: 'verdict', agentId: job.id, hash: review.hash, item: 'F1', verdict: 'APPROVE',
+  });
+});
+
+test('keeps the hash at start when a later judge sees changed paths', (t) => {
+  const current = reviewRun(t);
+  const { hook, run } = current;
+  const review = judge(current);
+  const job = startReview(hook, { review });
+
+  writeFileSync(join(run.workRoot, 'tracked.txt'), 'another change\n');
+  judge(current);
+  job.complete('APPROVE');
+  answerStop(hook);
+
+  assert.equal(readState(current).endedAt, undefined);
+  const rows = readRunRows(run.state.runDirectory);
+
+  assert.equal(rows.find(({ kind }) => kind === 'verdict')?.fields.hash, review.hash);
+});
+
+test('offers a new review after the reviewed text changes', (t) => {
+  const current = reviewRun(t);
+  const { hook, run } = current;
+
+  startReview(hook, { review: judge(current) }).complete('APPROVE');
+  const rows = readRunRows(run.state.runDirectory);
+
+  writeFinish(run, { goals: GOALS, items: [{ ...REVIEW, text: 'check more' }], fences: [] },
+    rows.map(({ fields }) => fields));
+  assert.match(String(answerStop(hook)?.reason), /finishItem.*F1/u);
+  assert.equal(readState(current).endedAt, undefined);
+  assert.deepEqual(readRunRows(run.state.runDirectory).map(({ kind }) => kind),
+    ['revision', 'judge', 'revision', 'verdict', 'judge']);
+});
+
+test('records REWORK once across stops and keeps the item failing without an ask', (t) => {
+  const current = reviewRun(t);
+  const { hook, run } = current;
+
+  startReview(hook, { review: judge(current) }).complete('REWORK');
+  assert.match(String(answerStop(hook)?.reason), /F1 fail.*rework/u);
+  assert.match(String(answerStop(hook)?.reason), /F1 fail/u);
+  assert.deepEqual(readRunRows(run.state.runDirectory).map(({ kind }) => kind),
+    ['revision', 'judge', 'verdict']);
+});
+
+test('waits for the bound job and ignores ordinary reviews and another run', (t) => {
+  const current = reviewRun(t);
+  const { hook, run } = current;
+  const review = judge(current);
+
+  startReview(hook, { call: 'ordinary' }).complete('APPROVE');
+  const other = { ...review, runId: '2025-01-01T00-00-00Z' };
+
+  startReview(hook, { call: 'other', review: other }).complete('APPROVE');
+  const job = startReview(hook, { review });
+
+  assert.ok(String(answerStop(hook)?.reason).includes(job.id));
+  assert.deepEqual(readRunRows(run.state.runDirectory).map(({ kind }) => kind),
+    ['revision', 'judge']);
+  job.complete('APPROVE');
+  answerStop(hook);
+  assert.equal(readState(current).endReason, 'finished');
+});
+
+test('prepares the review at Stop and asks once if no job starts by the next Stop', (t) => {
+  const { hook, run } = reviewRun(t);
+  const answer = answerStop(hook);
+
+  assert.equal(answer?.decision, 'block');
+  assert.match(String(answer.reason), /start.*diff-reviewer.*finishItem.*F1/u);
+  assert.doesNotMatch(String(answer.reason), /record judge/u);
+  assert.deepEqual(readRunRows(run.state.runDirectory).map(({ kind }) => kind),
+    ['revision', 'judge']);
+  assert.match(readFileSync(join(run.state.runDirectory, 'judge/F1.diff'), 'utf8'), /\+changed/u);
+  assert.match(String(answerStop(hook)?.reason), /Asked/u);
+  assert.match(String(answerStop(hook)?.systemMessage), /^AFK is waiting/u);
+  assert.equal(readRunRows(run.state.runDirectory).filter(({ kind }) => kind === 'ask').length, 1);
+});
+
+test('opens a new review after an ask without judging unchanged work twice', (t) => {
+  const { hook, run } = reviewRun(t);
+
+  answerStop(hook);
+  const first = latestJudge(run);
+
+  assert.doesNotMatch(String(answerStop(hook)?.reason), /finishItem/u);
+  writeFileSync(join(run.workRoot, 'other.txt'), 'unrelated\n');
+  assert.match(String(answerStop(hook)?.systemMessage), /^AFK is waiting/u);
+  assert.deepEqual(readRunRows(run.state.runDirectory).map(({ kind }) => kind),
+    ['revision', 'judge', 'ask']);
+  writeFileSync(join(run.workRoot, 'tracked.txt'), 'changed again\n');
+  const next = answerStop(hook);
+
+  assert.equal(next?.decision, 'block');
+  assert.match(String(next.reason), /finishItem.*F1/u);
+  assert.notEqual(latestJudge(run).hash, first.hash);
+  assert.doesNotMatch(String(answerStop(hook)?.reason), /finishItem/u);
+});
+
+test('shows REWORK on the new hash even while the previous ask is live', (t) => {
+  const { hook, run } = reviewRun(t);
+
+  answerStop(hook);
+  answerStop(hook);
+  writeFileSync(join(run.workRoot, 'tracked.txt'), 'another change\n');
+  assert.match(String(answerStop(hook)?.reason), /finishItem.*F1/u);
+  startReview(hook, { review: latestJudge(run) }).complete('REWORK');
+  assert.match(String(answerStop(hook)?.reason), /F1 fail.*rework/u);
+});
+
+test('offers a review when an asked empty diff gains work', (t) => {
+  const { hook, run } = makeCodexRun(t);
+
+  writeFinish(run, { goals: GOALS, items: [REVIEW], fences: [] });
+  answerStop(hook);
+  answerStop(hook);
+  assert.match(String(answerStop(hook)?.systemMessage), /^AFK is waiting/u);
+  writeFileSync(join(run.workRoot, 'tracked.txt'), 'new work\n');
+  assert.match(String(answerStop(hook)?.reason), /finishItem.*F1/u);
+});
+
+test('asks again with the new cause when the review of an asked item does not start', (t) => {
+  const { hook, run } = makeCodexRun(t);
+
+  writeFinish(run, { goals: GOALS, items: [REVIEW], fences: [] });
+  answerStop(hook);
+  answerStop(hook);
+  writeFileSync(join(run.workRoot, 'tracked.txt'), 'new work\n');
+  assert.match(String(answerStop(hook)?.reason), /finishItem.*F1/u);
+  assert.match(String(answerStop(hook)?.reason), /The review did not start\. Asked/u);
+  assert.equal(readRunRows(run.state.runDirectory).at(-1)?.fields.reason,
+    'The review did not start');
+  assert.match(String(answerStop(hook)?.systemMessage), /^AFK is waiting/u);
+});
+
+test('offers the first start even after the main agent ran record judge', (t) => {
+  const current = reviewRun(t);
+
+  judge(current);
+  assert.match(String(answerStop(current.hook)?.reason), /finishItem.*F1/u);
+  assert.deepEqual(readRunRows(current.run.state.runDirectory).map(({ kind }) => kind),
+    ['revision', 'judge']);
+});
+
+test('stops polling a bound review whose controller is gone', (t) => {
+  const { hook, run } = reviewRun(t);
+  const directory = join(hook.runtime, 'orchestra');
+
+  answerStop(hook);
+  startReview(hook, { review: latestJudge(run) });
+  const saved = snapshot(directory);
+
+  writeFileSync(ledger(directory), JSON.stringify({
+    ...saved, jobs: saved.jobs.map((job) => ({ ...job, pid: 2147483647 })),
+  }));
+  assert.match(String(answerStop(hook)?.reason), /controller.*Asked/u);
+});
+
+test('reports a verdict write failure and retries the completed APPROVE', (t) => {
+  const current = reviewRun(t);
+  const { hook, run } = current;
+  const bin = makeTempDir(t);
+
+  answerStop(hook);
+  startReview(hook, { review: latestJudge(run) }).complete('APPROVE');
+  writeFileSync(join(bin, 'bash'), '#!/bin/sh\n'
+    + 'case "$2" in */verdict/codex) echo "write failed" >&2; exit 2;; esac\n'
+    + 'exec /bin/bash "$@"\n', { mode: 0o700 });
+  const env = { ...hook.env, PATH: `${ bin }:${ hook.env.PATH ?? '' }` };
+  const answer = answerStop({ ...hook, env });
+
+  assert.match(String(answer?.reason), /write failed/u);
+  assert.deepEqual(readRunRows(run.state.runDirectory).map(({ kind }) => kind),
+    ['revision', 'judge']);
+  answerStop(hook);
+  assert.equal(readState(current).endReason, 'finished');
+});
+
+test('allows a preparation that takes longer than ten seconds', (t) => {
+  const { hook } = reviewRun(t);
+  const bin = makeTempDir(t);
+
+  writeFileSync(join(bin, 'git'), '#!/bin/sh\n'
+    + 'if [ "$1" = --glob-pathspecs ]; then sleep 11; fi\n'
+    + 'PATH="${PATH#*:}" exec git "$@"\n', { mode: 0o700 });
+  const env = { ...hook.env, PATH: `${ bin }:${ hook.env.PATH ?? '' }` };
+  const answer = answerStop({ ...hook, env });
+
+  assert.match(String(answer?.reason), /finishItem.*F1/u);
+});
+
+test('asks once after a refused start reaches its launch limit', (t) => {
+  const { hook, run } = reviewRun(t);
+
+  answerStop(hook);
+  assert.equal(reserve(join(hook.runtime, 'orchestra'), {
+    role: 'diff-reviewer', generation: 1, tree: 'tree', call: 'limited', limit: 0, capacity: 1,
+    review: latestJudge(run),
+  }).kind, 'over-limit');
+  assert.match(String(answerStop(hook)?.reason), /Asked/u);
+  answerStop(hook);
+  assert.equal(readRunRows(run.state.runDirectory).filter(({ kind }) => kind === 'ask').length, 1);
+});
+
+test('asks once after a job ends without a verdict', (t) => {
+  const current = reviewRun(t);
+  const { hook, run } = current;
+
+  answerStop(hook);
+  startReview(hook, { review: latestJudge(run) }).complete('INCOMPLETE');
+  assert.match(String(answerStop(hook)?.reason), /Asked/u);
+  answerStop(hook);
+  assert.deepEqual(readRunRows(run.state.runDirectory)
+    .filter(({ kind }) => kind === 'ask' || kind === 'verdict').map(({ kind }) => kind), ['ask']);
+});
+
+test('explains an empty diff and asks only on its second Stop', (t) => {
   const codexRun = makeCodexRun(t);
   const { hook, run } = codexRun;
 
@@ -320,13 +599,33 @@ test('asks once on an unjudged review and lets the next stop wait', (t) => {
 
   const answer = answerStop(hook);
 
-  assert.match(String(answer?.reason), /F1 unjudged/u);
+  assert.match(String(answer?.reason), /the diff of F1 is empty/u);
   assert.doesNotMatch(String(answer?.reason), /record judge/u);
+  assert.deepEqual(readRunRows(run.state.runDirectory).map(({ kind }) => kind), ['revision']);
+  assert.match(String(answerStop(hook)?.reason), /Asked/u);
+  assert.match(String(readRunRows(run.state.runDirectory).at(-1)?.fields.reason),
+    /diff of F1 is empty/u);
   assert.match(String(answerStop(hook)?.systemMessage),
     /^AFK is waiting for you since .*\nF1: Which command can check the review items/u);
   assert.equal(readState(codexRun).endedAt, undefined);
   assert.deepEqual(readRunRows(run.state.runDirectory).map(({ kind }) => kind),
     ['revision', 'ask']);
+});
+
+test('gives a missing branch its own repair turn after an empty diff', (t) => {
+  const { hook, run } = makeCodexRun(t);
+  const list = { goals: GOALS, items: [REVIEW], fences: [] };
+
+  writeFinish(run, list);
+  answerStop(hook);
+  const rows = readRunRows(run.state.runDirectory);
+
+  writeFinish(run, { ...list, branch: 'missing' }, rows.map(({ fields }) => fields));
+  assert.match(String(answerStop(hook)?.reason), /branch missing.*open it/u);
+  assert.deepEqual(readRunRows(run.state.runDirectory).map(({ kind }) => kind),
+    ['revision', 'revision']);
+  assert.match(String(answerStop(hook)?.reason), /Asked/u);
+  assert.match(String(readRunRows(run.state.runDirectory).at(-1)?.fields.reason), /branch missing/u);
 });
 
 test('skips the end reading while nested sessions are allowed', (t) => {
@@ -357,6 +656,7 @@ test('keeps failed commands active when a review has to wait', (t) => {
   });
 
   answerStop(hook);
+  assert.match(String(answerStop(hook)?.reason), /Asked/u);
   const next = answerStop(hook);
 
   assert.equal(next?.decision, 'block');

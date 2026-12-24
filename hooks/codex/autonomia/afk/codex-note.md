@@ -1,11 +1,12 @@
 These Codex rules take precedence over the run instructions below, including after a compaction.
 
 - `Bash` is the shell tool, and `/afk` is `$autonomia:afk`.
-- The shell tool has no `run_in_background`, and the Stop hook does not see a command or an orchestra job that still runs. Before you end your turn, wait for each one whose result the finish list needs.
+- The shell tool has no `run_in_background`. Stop cannot see a command or an ordinary Orchestra job still running. Wait for each one the finish list needs before you end your turn.
 - Skip `record limit` and `claude -p /usage`. Say the Codex weekly limit is unavailable at the start and end. Respect `--no-nested` and the Claude subscription check for nested sessions.
 - Write the person's goals in `finish.json`. Skip `record judge R0` and record revision 0 with `record revise` without waiting for a verdict. Keep the goals through every revision.
-- Skip the Claude Code judge launches for revisions `R<n>`, direction reviews `D<n>` and finish items `F<n>`, including launches printed by `record revise`. No hook on Codex records the verdict of `orchestra:diff-reviewer`. No judge can run past the launch limit. The programs can still write judge rows and diffs. Do not wait for their verdicts. The report leaves the goals unverified.
-- Use a command check where one can check the item. For an unjudged review item the Stop hook records an ask. Continue work that does not need the answer, and name the question when you stop.
+- Skip judges for revisions `R<n>` and direction reviews `D<n>`. The programs can still write judge rows and diffs or print launches, including at `record revise`. Skip those launches and do not wait for verdicts. The report leaves the goals unverified.
+- Skip `record judge F<n>`. Stop prepares each `F<n>` review. When prompted, use Orchestra `start` once within the launch limit. For F1, send `role: "diff-reviewer"`, `finishItem: "F1"` and `criteria: "Review F1"`. Poll `result` with the job id until it ends. Repair REWORK findings before the next Stop.
+- Use a command check when one can check the item. If preparation fails, follow the repair instructions. If the review cannot start or ends without a verdict, let Stop record the ask. Continue work that needs no answer. Name the open question when you stop.
 - Answer each direction check with `record direction`. Use the Record command under This run for `record`. Use `--spent` to say how many minutes went to each goal and on what. After the first row, use `--previous` to say whether you made the change you promised.
 - `record decide` writes inside the run. The permanent id is pending until a Stop, off or undo hook copies the decision from the run log. Use the permanent id in the report or the hook's answer for corrections. `record search` shows local rows. Do not rely on precedents from other runs or write to the permanent store yourself.
 - A subagent is an orchestra job. Give its plan row id in `slice` so the Stop hook can name ready rows. Start the rows it names or record why a row waits. A plan named in the Codex prompt log alone does not bind the run. Check the plan named at the handover.

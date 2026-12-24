@@ -4,6 +4,7 @@ import { getFirstLine } from '../../../../shared/get-first-line.ts';
 import { projectIdentity } from '../../../../shared/history/project-identity.ts';
 import { isRecord } from '../../../../shared/is-record.ts';
 import { readChange } from '../../../orchestra/review/read-change.ts';
+import { readFinishReview } from '../../../orchestra/review/read-finish-review.ts';
 import { isRole, type Role } from '../../../orchestra/roles/roles.ts';
 import type { Hook } from '../../../session/read-hook.ts';
 import { validPath } from '../../../session/valid-path.ts';
@@ -55,7 +56,8 @@ export function workerCalls(hook: Hook): WorkerCalls {
   }
 }
 
-function roleCalls({ initial, env }: Hook, args: Fields): Call[] {
+function roleCalls(hook: Hook, args: Fields): Call[] {
+  const { initial, env } = hook;
   const { role, base, command, criteria } = args;
   const project = projectIdentity(initial, env);
 
@@ -67,6 +69,12 @@ function roleCalls({ initial, env }: Hook, args: Fields): Call[] {
   if (role === 'runner') {
     return [read(project.directory, '.'), ...typeof command === 'string'
       ? [{ tool_name: 'Bash', tool_input: { command } }] : []];
+  }
+
+  if (role === 'diff-reviewer' && args.finishItem !== undefined) {
+    const { change, root } = readFinishReview(hook, args.finishItem);
+
+    return reads(root, change.paths);
   }
 
   if (REVIEWERS.some((reviewer) => reviewer === role)) {
