@@ -30,10 +30,12 @@ function lines(text: string, sign: string): string[] {
 }
 
 function readEdits(answer: string): readonly Edit[] {
+  // Claude can put the object in a code fence or a sentence around it.
+  const object = answer.slice(answer.indexOf('{'), answer.lastIndexOf('}') + 1);
   let reply: unknown;
 
   try {
-    reply = JSON.parse(answer);
+    reply = JSON.parse(object);
   } catch {
     throw new Error('Expected JSON with the files Claude changed');
   }

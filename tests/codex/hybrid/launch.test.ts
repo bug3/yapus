@@ -197,6 +197,26 @@ test('hands returns a scoped proposal from its own folder without touching the c
       'export const words = [];\n');
   });
 
+test('hands reads its JSON out of a code fence and the sentences around it', async (t) => {
+  const lab = fixture(t);
+
+  lab.enable();
+  lab.answer(`The change is below.\n\n\`\`\`json\n${ BUILD }\n\`\`\`\n\nRun the tests after it.`);
+  const answer = await lab.result(await lab.start('hands', PATHS));
+
+  assert.equal(answer.verdict, 'PROPOSAL', String(answer.text));
+  assert.match(String(answer.text), /\n\+export const words = \[\];\n/);
+  assert.doesNotMatch(lab.calls().join(''), /Give evidence/);
+});
+
+test('hands without a JSON object is refused', async (t) => {
+  const lab = fixture(t);
+
+  lab.enable();
+  lab.answer('The files need no change.');
+  assert.match(String((await lab.result(await lab.start('hands', PATHS))).text), /Expected JSON/);
+});
+
 test('hands rejects files outside its scope and never writes outside its job', async (t) => {
   const lab = fixture(t);
 
