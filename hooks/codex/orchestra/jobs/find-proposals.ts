@@ -2,6 +2,7 @@ import { existsSync, realpathSync } from 'node:fs';
 import { join, relative, resolve } from 'node:path';
 import { projectIdentity } from '../../../shared/history/project-identity.ts';
 import { isRecord } from '../../../shared/is-record.ts';
+import { patchFiles } from '../../session/patch-files.ts';
 import type { Hook } from '../../session/read-hook.ts';
 import { type Job, snapshot } from './ledger.ts';
 
@@ -15,6 +16,8 @@ export interface AppliedPatch {
   // The completed jobs whose proposal is this patch.
   readonly jobs: readonly Job[];
   readonly matching: readonly (readonly Job[])[];
+  // The files the patch writes, removes or moves, from the same top.
+  readonly writes: readonly string[];
 }
 
 // The patch the session itself applies in the directory it started in, with the jobs that
@@ -45,11 +48,13 @@ export function findProposals({ input, initial, runtime, env }: Hook): AppliedPa
 
   const matching = edits(proposed).map((edit) => parts.get(edit) ?? []);
 
-  return { command, call, root, jobs, matching };
+  const writes = patchFiles(proposed).flatMap(({ before, after }) => [before, after]);
+
+  return { command, call, root, jobs, matching, writes };
 }
 
 // A person can apply only the files they have reviewed from a multi-file Claude proposal.
-function edits(patch: string): string[] {
+export function edits(patch: string): string[] {
   return patch.replaceAll('\r\n', '\n').replaceAll('\n*** End of File\n', '\n')
     .split(/^(?=\*\*\* (?:\w+ File:|End Patch))/mu)
     .slice(1, -1);

@@ -276,6 +276,39 @@ test('a later edit invalidates the Claude proposal before the patch tool runs', 
   assert.equal((await lab.result(job)).state, 'stale');
 });
 
+test('the files of a Claude proposal can be applied one patch at a time, each once', async (t) => {
+  const lab = fixture(t);
+  const text = `${ BEFORE }export const more = 1;\n`;
+
+  lab.enable();
+  lab.answer(JSON.stringify({ files: [
+    { path: SOURCE, text }, { path: 'other.ts', text: 'other\n' },
+  ] }));
+  const job = await lab.start('hands', { paths: [SOURCE, 'other.ts', 'src/letters.ts'] });
+  const proposed = field(await lab.result(job), 'text');
+  const [update = '', add = ''] = proposed.split('*** Add File:');
+  const first = `${ update }*** End Patch`;
+  const second = `*** Begin Patch\n*** Add File:${ add }`;
+  const apply = (command: string) => checkCommand({
+    env: lab.env, runtime: lab.root, initial: lab.cwd, root: lab.root, home: lab.root,
+    plugin: 'orchestra', version: '1', dependencies: [], session: lab.target.sessionId,
+    event: 'PreToolUse', input: {
+      tool_name: 'apply_patch', tool_input: { command }, tool_use_id: 'apply', cwd: lab.cwd,
+    },
+  });
+
+  assert.equal(await apply(first), undefined);
+  writeFileSync(join(lab.cwd, SOURCE), text);
+  // The old lines still stand in the new text, so a second run would repeat the added one.
+  assert.match(JSON.stringify(await apply(first)), /"permissionDecision":"deny"/);
+  assert.equal(await apply(second), undefined);
+  writeFileSync(join(lab.cwd, 'other.ts'), 'other\n');
+  assert.equal((await lab.result(job)).text, proposed);
+  writeFileSync(join(lab.cwd, 'src/letters.ts'), 'a later source\n');
+  assert.match(JSON.stringify(await apply(second)), /"permissionDecision":"deny"/);
+  assert.equal((await lab.result(job)).state, 'stale');
+});
+
 test('a malformed login response and an unknown plan both stop before the brief', async (t) => {
   const lab = fixture(t);
 

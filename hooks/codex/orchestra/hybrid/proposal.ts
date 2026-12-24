@@ -4,6 +4,8 @@ import { isRecord } from '../../../shared/is-record.ts';
 import { validPath } from '../../session/valid-path.ts';
 import type { Snapshot } from '../roles/sources.ts';
 
+const HEADER = /^\*\*\* (Add|Update) File: (.+)$/u;
+
 interface Edit {
   readonly path: string;
   readonly text: string;
@@ -131,4 +133,34 @@ export function proposal(answer: string, files: Snapshot['files'], folder: strin
   writeEdits(edits, folder);
 
   return ['*** Begin Patch', ...changes, '*** End Patch'].join('\n');
+}
+
+// The files as Claude read them, from the files as they are and the edits of the patch that
+// proposal wrote, each a whole file: one that holds exactly its proposed text gets back the
+// text before the edit, or is missing again when the edit added it. Any other file stays, and so
+// does each one named in kept.
+export function undoProposal(
+  files: Snapshot['files'], edits: readonly string[], kept: readonly string[],
+): readonly object[] {
+  const proposed = new Map(edits.map((edit) => {
+    const [header = '', ...signed] = edit.split('\n');
+    const [, kind, path = ''] = HEADER.exec(header) ?? [];
+
+    return [path, { isNew: kind === 'Add', before: take(signed, '-'), after: take(signed, '+') }];
+  }));
+
+  return files.map((file) => {
+    const edit = proposed.get(file.path);
+
+    if (edit === undefined || edit.after !== file.text || kept.includes(file.path)) {
+      return file;
+    }
+
+    return edit.isNew ? { path: file.path, missing: true } : { ...file, text: edit.before };
+  });
+}
+
+function take(signed: readonly string[], sign: string): string {
+  return signed.filter((line) => line.startsWith(sign)).map((line) => `${ line.slice(1) }\n`)
+    .join('');
 }

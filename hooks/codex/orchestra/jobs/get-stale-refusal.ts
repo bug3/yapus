@@ -1,8 +1,9 @@
 import { existsSync } from 'node:fs';
 import { resolve } from 'node:path';
 import type { Hook } from '../../session/read-hook.ts';
-import { sources } from '../roles/sources.ts';
-import { type AppliedPatch, findProposals } from './find-proposals.ts';
+import { undoProposal } from '../hybrid/proposal.ts';
+import { sources, sourceTree } from '../roles/sources.ts';
+import { type AppliedPatch, edits, findProposals } from './find-proposals.ts';
 import type { Job } from './ledger.ts';
 
 // The headers after which the patch tool writes or deletes a whole file; a move writes over
@@ -20,10 +21,10 @@ export function getStaleRefusal(hook: Hook): string | undefined {
     return undefined;
   }
 
-  const { command, root, jobs } = applied;
+  const { command, root, jobs, writes } = applied;
   const current = new Map<string, boolean>();
   const fresh = (job: Job): boolean => {
-    const isFresh = current.get(job.id) ?? isCurrentProposal(root, job);
+    const isFresh = current.get(job.id) ?? isCurrentProposal(root, job, writes);
 
     current.set(job.id, isFresh);
 
@@ -59,10 +60,19 @@ function findApplied(hook: Hook): AppliedPatch | undefined {
 }
 
 // Whether the job's files are as its worker read them; a file that can no longer be read as
-// a source, such as one that became a link, is not.
-export function isCurrentProposal(root: string, { paths, tree, use }: Job): boolean {
+// a source, such as one that became a link, is not. A file that already holds what a Claude
+// proposal gives it counts as read, so the rest of the proposal can follow, unless the patch at
+// hand writes it: a second run of an edit could repeat its lines.
+export function isCurrentProposal(
+  root: string, { paths, tree, use, text = '' }: Job, writes: readonly string[] = [],
+): boolean {
+  const isHands = use === 'hands';
+
   try {
-    return sources(root, paths, use === undefined || use === 'hands').tree === tree;
+    const now = sources(root, paths, use === undefined || isHands);
+
+    return now.tree === tree
+      || (isHands && sourceTree(undoProposal(now.files, edits(text), writes)) === tree);
   } catch {
     return false;
   }
