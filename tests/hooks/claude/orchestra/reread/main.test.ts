@@ -22,7 +22,7 @@ const SUBPROCESS_TIMEOUT_MS = 10000;
 const SESSION = 's1';
 const OVER = 151;
 const AT_LIMIT = 150;
-const QUIET = { status: 0, stderr: '', asked: undefined, reason: undefined };
+const QUIET = { status: 0, stderr: '', asked: undefined, reason: undefined, notice: undefined };
 
 interface Session {
   readonly start: (more?: Readonly<Record<string, unknown>>) => Run;
@@ -37,6 +37,8 @@ interface Run {
   // may end.
   readonly asked: number | undefined;
   readonly reason: string | undefined;
+  // What the person is told.
+  readonly notice: string | undefined;
 }
 
 test('asks once for a change past the limit', (t) => {
@@ -360,7 +362,7 @@ test('waits while a merge is under way', (t) => {
   assert.deepEqual(session.stop(), QUIET);
 });
 
-test('counts lines rewritten in a file that was hunted through uncommitted', (t) => {
+test('counts the new lines of a file rewritten after it was hunted through uncommitted', (t) => {
   const root = makeRepo(t);
   const session = openSession(t, root);
 
@@ -370,7 +372,7 @@ test('counts lines rewritten in a file that was hunted through uncommitted', (t)
   session.stop();
   writeFileSync(join(root, 'src/a.ts'), 'another line\n'.repeat(OVER));
 
-  assert.equal(session.stop().asked, OVER + OVER);
+  assert.equal(session.stop().asked, OVER);
 });
 
 test('does not ask again when the hunted change is committed', (t) => {
@@ -414,6 +416,70 @@ test('counts the lines of a file that was hunted through and then deleted', (t) 
   commit(root, 'without it');
 
   assert.equal(session.stop().asked, OVER);
+});
+
+test('does not ask again when the hunted change is committed in parts', (t) => {
+  const root = makeRepo(t);
+  const session = openSession(t, root);
+
+  session.start();
+  write(root, 'src/a.ts', 2 * OVER);
+  session.stop();
+  session.stop({ stop_hook_active: true });
+  write(root, 'src/a.ts', OVER);
+  commit(root, 'the first part');
+  write(root, 'src/a.ts', 2 * OVER);
+  const inPart = session.stop();
+
+  commit(root, 'the second part');
+
+  assert.deepEqual([inPart, session.stop()], [QUIET, QUIET]);
+});
+
+test('does not count a commit made before the count that is taken back or made again', (t) => {
+  const root = makeRepo(t);
+
+  write(root, 'src/a.ts', OVER);
+  commit(root, 'work');
+  write(root, 'src/b.ts', OVER);
+  commit(root, 'more work');
+  const session = openSession(t, root);
+
+  session.start();
+  runGit(['reset', '--quiet', 'HEAD~2'], root);
+  const open = session.stop();
+
+  commit(root, 'all the work');
+
+  assert.deepEqual([open, session.stop()], [QUIET, QUIET]);
+});
+
+test('reads names with spaces and lines that look like those of a diff', (t) => {
+  const root = makeRepo(t);
+  const session = openSession(t, root);
+  const text = '+++ b/other.ts\n@@ -0,0 +1 @@\nBinary files /dev/null and b/a b.ts differ\n';
+
+  session.start();
+  mkdirSync(join(root, 'src'));
+  writeFileSync(join(root, 'src/a b.ts'), text.repeat(OVER));
+  commit(root, 'work');
+
+  assert.equal(session.stop().asked, 3 * OVER);
+});
+
+test('counts beside a folder that a file took the place of', (t) => {
+  const root = makeRepo(t);
+
+  write(root, 'old/a.ts', 1);
+  commitOfOther(root, 'earlier work');
+  const session = openSession(t, root);
+
+  session.start();
+  rmSync(join(root, 'old'), { recursive: true });
+  write(root, 'old', 1);
+  write(root, 'src/a.ts', OVER);
+
+  assert.equal(session.stop().asked, OVER + 2);
 });
 
 test('counts a commit once when it is made again', (t) => {
@@ -498,6 +564,19 @@ test('counts a commit once when a rebase makes it anew', (t) => {
   assert.equal(session.stop().asked, OVER);
 });
 
+test('counts a commit once when a branch still holds what a rebase made anew', (t) => {
+  const root = makeBranches(t);
+  const session = openSession(t, root);
+
+  session.start();
+  write(root, 'src/own.ts', AT_LIMIT);
+  commit(root, 'own work');
+  runGit(['branch', 'as-pushed'], root);
+  runGit(['rebase', '--quiet', 'other'], root);
+
+  assert.deepEqual(session.stop(), QUIET);
+});
+
 test('counts the own lines alone in a known file a merge changed', (t) => {
   const root = makeBranches(t);
   const session = openSession(t, root);
@@ -561,11 +640,7 @@ test('gives the count up where git knows too many changed files', (t) => {
   const session = openSession(t, root);
 
   session.start();
-  mkdirSync(join(root, 'data'));
-
-  for (let index = 0; index <= 10_000; index += 1) {
-    writeFileSync(join(root, 'data', String(index)), '');
-  }
+  writeEmptyFiles(join(root, 'data'), 10_001);
 
   const failed = session.stop();
 
@@ -729,6 +804,7 @@ test('gives the count up for the session when git fails', (t) => {
 
   assert.deepEqual([failed.status, failed.asked, session.stop()], [2, undefined, QUIET]);
   assert.match(failed.stderr, /^yapus orchestra reread stop: .*; the session ends with no hunt$/mu);
+  assert.match(failed.notice ?? '', /asked for no hunt, so have a large change of it reviewed$/u);
 });
 
 function getBaselinePath({ dataDir }: Session): string {
@@ -782,6 +858,14 @@ function write(root: string, path: string, lines: number): void {
   writeFileSync(join(root, path), 'a line\n'.repeat(lines));
 }
 
+function writeEmptyFiles(directory: string, count: number): void {
+  mkdirSync(directory);
+
+  for (let index = 0; index < count; index += 1) {
+    writeFileSync(join(directory, String(index)), '');
+  }
+}
+
 function addLaunch(
   dataDir: string,
   sessionId: string,
@@ -810,7 +894,7 @@ function openSession(t: TestContext, root: string): Session {
       },
     );
 
-    return { status, stderr, ...readRequest(stdout) };
+    return { status, stderr, ...readAnswer(stdout) };
   };
 
   return {
@@ -820,15 +904,25 @@ function openSession(t: TestContext, root: string): Session {
   };
 }
 
-// The request a stop wrote, or nothing when the session may end.
-function readRequest(stdout: string): Pick<Run, 'asked' | 'reason'> {
+// What a stop wrote, or nothing when the session may end.
+function readAnswer(stdout: string): Pick<Run, 'asked' | 'reason' | 'notice'> {
   if (stdout === '') {
-    return { asked: undefined, reason: undefined };
+    return { asked: undefined, reason: undefined, notice: undefined };
   }
 
   const answer: unknown = JSON.parse(stdout);
 
-  assert.ok(isRecord(answer) && answer.decision === 'block' && typeof answer.reason === 'string');
+  assert.ok(isRecord(answer));
 
-  return { asked: Number(/changed (\d+) lines/u.exec(answer.reason)?.[1]), reason: answer.reason };
+  if (typeof answer.systemMessage === 'string') {
+    return { asked: undefined, reason: undefined, notice: answer.systemMessage };
+  }
+
+  assert.ok(answer.decision === 'block' && typeof answer.reason === 'string');
+
+  return {
+    asked: Number(/changed (\d+) lines/u.exec(answer.reason)?.[1]),
+    reason: answer.reason,
+    notice: undefined,
+  };
 }

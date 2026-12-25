@@ -12,10 +12,11 @@ import { getRequest, type Turn } from './get-request.ts';
 const PROGRAM = 'orchestra reread stop';
 const LIMIT_SECONDS = 5;
 const RUNNING = 'running';
-// The tasks whose end always starts another turn. A shell may be a server that
-// never ends.
-const AGENTS: readonly unknown[] = ['subagent', 'workflow'];
+// The one kind of background task that may never end, such as a server; the
+// end of any other, such as an agent, starts another turn.
+const COMMAND = 'shell';
 const PLAN_MODE = 'plan';
+const GIVEN_UP = 'this session is asked for no hunt, so have a large change of it reviewed';
 
 async function main(): Promise<void> {
   try {
@@ -45,12 +46,16 @@ async function main(): Promise<void> {
   }
 }
 
-// A tree git cannot count in time is left alone for the rest of the session.
+// A tree git cannot count in time is left alone for the rest of the session,
+// and the person is told so once.
 function getRequestOrGiveUp(place: Place, turn: Turn): string | undefined {
   try {
     return isGivenUp(place) ? undefined : getRequest(place, turn);
   } catch (error) {
     giveUp(place);
+    writeSync(process.stdout.fd, `${ JSON.stringify({
+      systemMessage: formatMessage(PROGRAM, `${ getFirstLine(error) }; ${ GIVEN_UP }`),
+    }) }\n`);
 
     throw error;
   }
@@ -75,7 +80,7 @@ function readTurn(payload: unknown): Turn | undefined {
   const tasks = Array.isArray(payload.background_tasks) ? payload.background_tasks : [];
   const running = tasks.filter(isRecord).filter(({ status }) => status === RUNNING);
 
-  return running.some(({ type }) => AGENTS.includes(type))
+  return running.some(({ type }) => type !== COMMAND)
     ? undefined
     : {
       commands: running.map(({ id }) => typeof id === 'string' ? id : ''),

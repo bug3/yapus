@@ -1,10 +1,15 @@
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { runGitWithin, withoutGitVariables } from '../../../shared/git/run-git.ts';
+import { readAddedFiles } from './read-added-files.ts';
 
 // What all git calls of one hook may take together. Past it the hook gives
 // up, so that no session starts or ends slowly for it.
 const LIMIT_MS = 4000;
+
+// A larger file is no text someone wrote in one change; git shows it as binary.
+export const MAX_FILE_BYTES = 1024 * 1024;
+
 // The files that stand while a merge, a rebase or a cherry-pick is under way.
 const UNDER_WAY = [
   'MERGE_HEAD', 'CHERRY_PICK_HEAD', 'REVERT_HEAD', 'rebase-merge', 'rebase-apply',
@@ -14,6 +19,7 @@ const UNDER_WAY = [
 // writes nothing. A clean filter alone still runs, as in any git status.
 const QUIET = [
   '--no-optional-locks', '-c', 'core.fsmonitor=false', '-c', 'log.showSignature=false',
+  '-c', 'core.quotePath=false', '-c', `core.bigFileThreshold=${ String(MAX_FILE_BYTES) }`,
 ] as const;
 // Set in the environment and not as an option, which git before 2.45 refuses:
 // a partial clone fetches no missing object while a session starts or ends.
@@ -27,7 +33,6 @@ const MADE_HERE = new RegExp([
   '^rebase\\b[^:(]*\\((?:pick|continue|reword|edit|squash|fixup)\\): ',
 ].join('|'), 'u');
 const AMEND = 'commit (amend): ';
-const NUMSTAT_RECORD = /(\d+)\t(\d+)\t([^\0]+)\0/gu;
 
 // The work tree a session works in, read by git.
 export interface SessionTree {
@@ -87,29 +92,30 @@ export function getSessionTree(
   };
 }
 
-// The changed lines of each path, added and deleted ones together. A binary
-// file has none.
-export type PathLines = readonly (readonly [path: string, lines: number])[];
+// The id of the commit the tree stands on.
+export function getHead(tree: SessionTree): string {
+  return tree.read(['rev-parse', 'HEAD']).trim();
+}
 
-// What the work tree changed since HEAD in files git knows.
-export function getDirtyLines(tree: SessionTree): PathLines {
-  return readNumstat(tree, ['HEAD']);
+// The files git knows that differ from HEAD.
+export function getDirtyPaths(tree: SessionTree): string[] {
+  return readPaths(tree, ['HEAD']);
 }
 
 export function getNewPaths(tree: SessionTree): string[] {
-  return tree.read(['ls-files', '--others', '--exclude-standard', '-z']).split('\0')
-    .filter((path) => path !== '');
+  return splitNames(tree.read(['ls-files', '--others', '--exclude-standard', '-z']));
 }
 
-// One commit the session made, with what it changed on the commit before it,
-// or an amend on the commit it replaced.
+// One commit the session made and the files it changed on its base: the commit
+// before it, or for an amend the commit it replaced.
 export interface OwnCommit {
   readonly id: string;
-  readonly lines: PathLines;
+  readonly base: string;
+  readonly paths: readonly string[];
 }
 
 // The commits made in this checkout since the time, in seconds, oldest first,
-// that HEAD, a branch or a tag still holds: one that a reset or a rewrite
+// that HEAD, a branch, also a remote's, or a tag still holds: one that a reset or a rewrite
 // replaced is gone, and what it held stands in the next one or in the tree.
 // What a pull, a merge or a checkout brings in is made elsewhere. A rebase
 // keeps a commit's author, time and subject, so where a branch still holds the
@@ -137,7 +143,7 @@ export function getOwnCommits(tree: SessionTree, seconds: number): OwnCommit[] {
 
     seen.add(key);
 
-    return [{ id, lines: readNumstat(tree, [base, id]) }];
+    return [{ id, base, paths: readPaths(tree, [base, id]) }];
   });
 }
 
@@ -178,8 +184,29 @@ function getMadeCommits(tree: SessionTree, seconds: number): MadeCommit[] {
     .toReversed();
 }
 
-function readNumstat(tree: SessionTree, commits: readonly string[]): PathLines {
-  return Array.from(tree.read(['diff', ...NO_PROGRAMS, '--numstat', '-z', ...commits, '--'])
-    .matchAll(NUMSTAT_RECORD))
-    .map(([, added, deleted, path = '']) => [path, Number(added) + Number(deleted)]);
+// The text of each file at the commit, by its path. A path the commit does not
+// hold is left out; one that is binary or too large has no text.
+export function readTexts(
+  tree: SessionTree,
+  commit: string,
+  paths: readonly string[],
+): Map<string, string | undefined> {
+  if (paths.length === 0) {
+    return new Map();
+  }
+
+  // Shown as a change from a tree that holds nothing, the files of a commit
+  // come in one call, each as one block of added lines.
+  const empty = tree.read(['hash-object', '-t', 'tree', '/dev/null']).trim();
+
+  return readAddedFiles(tree.read(['diff', ...NO_PROGRAMS, '--no-color', '--unified=0',
+    '--src-prefix=a/', '--dst-prefix=b/', empty, commit, '--', ...paths]));
+}
+
+function readPaths(tree: SessionTree, commits: readonly string[]): string[] {
+  return splitNames(tree.read(['diff', ...NO_PROGRAMS, '--name-only', '-z', ...commits, '--']));
+}
+
+function splitNames(text: string): string[] {
+  return text.split('\0').filter((name) => name !== '');
 }

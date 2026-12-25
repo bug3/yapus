@@ -44,13 +44,15 @@ export function giveUp(place: Place): void {
 // The session's baseline, or undefined when none stands or the file holds
 // none; the next stop then sets it anew.
 export function readBaseline(place: Place): Baseline | undefined {
-  const { root, seconds, files, unread, awaited, askedLines } = readFile(place) ?? {};
+  const { root, seconds, revision, files, unread, awaited, askedLines } = readFile(place) ?? {};
 
-  return typeof root === 'string' && typeof seconds === 'number' && isKnownFiles(files)
+  return typeof root === 'string' && typeof seconds === 'number'
+    && typeof revision === 'string' && isKnownFiles(files)
     && isTextList(unread) && isTextList(awaited)
     ? {
       root,
       seconds,
+      revision,
       files,
       unread,
       awaited,
