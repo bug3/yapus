@@ -148,6 +148,11 @@ test('registers every orchestra hook', () => {
               command: 'bash "${CLAUDE_PLUGIN_ROOT}/runtime/run.sh" claude/orchestra/hybrid/start',
               timeout: 30,
             },
+            {
+              type: 'command',
+              command: 'bash "${CLAUDE_PLUGIN_ROOT}/runtime/run.sh" claude/orchestra/reread/start',
+              timeout: 30,
+            },
           ],
         },
       ],
@@ -263,6 +268,18 @@ test('registers every orchestra hook', () => {
               command: 'bash "${CLAUDE_PLUGIN_ROOT}/runtime/run.sh" claude/orchestra/gates/return',
               timeout: 10,
               onFailure: 'block',
+            },
+          ],
+        },
+      ],
+      Stop: [
+        {
+          hooks: [
+            {
+              type: 'command',
+              command: 'bash "${CLAUDE_PLUGIN_ROOT}/runtime/run.sh" claude/orchestra/reread/stop'
+                + ' 2>>"${CLAUDE_PLUGIN_DATA}/reread-errors.log" || exit 0',
+              timeout: 15,
             },
           ],
         },
