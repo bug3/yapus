@@ -25,7 +25,7 @@ const AT_LIMIT = 150;
 const QUIET = { status: 0, stderr: '', asked: undefined, reason: undefined };
 
 interface Session {
-  readonly start: () => Run;
+  readonly start: (more?: Readonly<Record<string, unknown>>) => Run;
   readonly stop: (more?: Readonly<Record<string, unknown>>) => Run;
   readonly dataDir: string;
 }
@@ -150,16 +150,76 @@ test('counts no lockfile, snapshot, binary file or record of yapus', (t) => {
   assert.equal(session.stop().asked, undefined);
 });
 
-test('waits while a background task runs', (t) => {
+test('waits while an agent runs, at every stop', (t) => {
+  const root = makeRepo(t);
+  const session = openSession(t, root);
+  const running = { background_tasks: [{ id: 'a1', type: 'subagent', status: 'running' }] };
+
+  session.start();
+  write(root, 'src/a.ts', OVER);
+
+  assert.deepEqual(
+    [session.stop(running).asked, session.stop(running).asked, session.stop().asked],
+    [undefined, undefined, OVER],
+  );
+});
+
+test('waits for a background command at one stop', (t) => {
+  const root = makeRepo(t);
+  const session = openSession(t, root);
+  const server = { id: 'b1', type: 'shell', status: 'running' };
+  const suite = { id: 'b2', type: 'shell', status: 'running' };
+
+  session.start();
+  write(root, 'src/a.ts', OVER);
+
+  assert.deepEqual([
+    session.stop({ background_tasks: [server] }).asked,
+    session.stop({ background_tasks: [server, suite] }).asked,
+    session.stop({ background_tasks: [server] }).asked,
+  ], [undefined, undefined, OVER]);
+});
+
+test('waits for no server again once a change was hunted through', (t) => {
+  const root = makeRepo(t);
+  const session = openSession(t, root);
+  const beside = { background_tasks: [{ id: 'b1', type: 'shell', status: 'running' }] };
+
+  session.start();
+  write(root, 'src/a.ts', OVER);
+  session.stop(beside);
+  session.stop(beside);
+  session.stop({ ...beside, stop_hook_active: true });
+  write(root, 'src/b.ts', OVER);
+
+  assert.equal(session.stop(beside).asked, OVER);
+});
+
+test('asks for the work that came after a hunt the person broke off', (t) => {
   const root = makeRepo(t);
   const session = openSession(t, root);
 
   session.start();
   write(root, 'src/a.ts', OVER);
-  const running = session.stop({ background_tasks: [{ type: 'shell', status: 'running' }] });
-  const ended = session.stop({ background_tasks: [{ type: 'shell', status: 'completed' }] });
+  session.stop();
+  write(root, 'src/b.ts', OVER);
 
-  assert.deepEqual([running.asked, ended.asked], [undefined, OVER]);
+  assert.equal(session.stop().asked, 2 * OVER);
+});
+
+test('takes what the hunt itself changed as hunted', (t) => {
+  const root = makeRepo(t);
+  const session = openSession(t, root);
+
+  session.start();
+  write(root, 'src/a.ts', OVER);
+  session.stop();
+  write(root, 'src/b.ts', OVER);
+
+  assert.deepEqual(
+    [session.stop({ stop_hook_active: true }).asked, session.stop().asked],
+    [undefined, undefined],
+  );
 });
 
 test('asks nothing of a session that gave slices to finishers', (t) => {
@@ -171,6 +231,21 @@ test('asks nothing of a session that gave slices to finishers', (t) => {
   addLaunch(session.dataDir, SESSION);
 
   assert.equal(session.stop().asked, undefined);
+});
+
+test('asks nothing of a session that gave a slice to Codex, and asks one that asked it', (t) => {
+  const root = makeRepo(t);
+  const session = openSession(t, root);
+
+  session.start();
+  write(root, 'src/a.ts', OVER);
+  addLaunch(session.dataDir, SESSION, ['orchestra:codex', '[deep] codex: a second view']);
+  const asked = session.stop();
+
+  write(root, 'src/b.ts', OVER);
+  addLaunch(session.dataDir, SESSION, ['orchestra:codex', '[deep] S3 codex: build the parser']);
+
+  assert.deepEqual([asked.asked, session.stop().asked], [OVER, undefined]);
 });
 
 test('asks a session when another one launched the finisher', (t) => {
@@ -208,15 +283,26 @@ test('sets the baseline at the first stop when the start set none', (t) => {
   assert.deepEqual([first, session.stop().asked], [undefined, OVER]);
 });
 
-test('keeps the first baseline when the session starts again', (t) => {
+test('keeps the first baseline when the session is compacted', (t) => {
   const root = makeRepo(t);
   const session = openSession(t, root);
 
   session.start();
   write(root, 'src/a.ts', OVER);
-  session.start();
+  session.start({ source: 'compact' });
 
   assert.equal(session.stop().asked, OVER);
+});
+
+test('counts nothing that was changed while the session was closed', (t) => {
+  const root = makeRepo(t);
+  const session = openSession(t, root);
+
+  session.start();
+  write(root, 'src/a.ts', OVER);
+  session.start({ source: 'resume' });
+
+  assert.deepEqual(session.stop(), QUIET);
 });
 
 test('says nothing outside git and before the first commit', (t) => {
@@ -330,6 +416,37 @@ test('counts the lines of a file that was hunted through and then deleted', (t) 
   assert.equal(session.stop().asked, OVER);
 });
 
+test('counts a commit once when it is made again', (t) => {
+  const root = makeRepo(t);
+  const session = openSession(t, root);
+
+  session.start();
+  write(root, 'src/a.ts', AT_LIMIT);
+  commit(root, 'work');
+  runGit(['reset', '--quiet', '--soft', 'HEAD~1'], root);
+  commit(root, 'the same work');
+  const recommitted = session.stop();
+
+  runGit(['commit', '--quiet', '--no-verify', '--amend', '-m', 'a better subject'], root);
+  const amended = session.stop();
+
+  runGit(['reset', '--quiet', 'HEAD~1'], root);
+
+  assert.deepEqual([recommitted, amended, session.stop()], [QUIET, QUIET, QUIET]);
+});
+
+test('counts an own commit in full when an amend replaced it', (t) => {
+  const root = makeRepo(t);
+  const session = openSession(t, root);
+
+  session.start();
+  write(root, 'src/a.ts', OVER);
+  commit(root, 'work');
+  runGit(['commit', '--quiet', '--no-verify', '--amend', '-m', 'a better subject'], root);
+
+  assert.equal(session.stop().asked, OVER);
+});
+
 test('counts commits left on another branch', (t) => {
   const root = makeRepo(t);
   const session = openSession(t, root);
@@ -379,6 +496,84 @@ test('counts a commit once when a rebase makes it anew', (t) => {
   runGit(['rebase', '--quiet', 'other'], root);
 
   assert.equal(session.stop().asked, OVER);
+});
+
+test('counts the own lines alone in a known file a merge changed', (t) => {
+  const root = makeBranches(t);
+  const session = openSession(t, root);
+
+  writeFileSync(join(root, 'README.md'), 'an open change\n');
+  session.start();
+  commit(root, 'the open change');
+  runGit(['checkout', '--quiet', '-b', 'theirs', 'other'], root);
+  write(root, 'README.md', OVER);
+  commitOfOther(root, 'their lines');
+  runGit(['checkout', '--quiet', 'main'], root);
+  runGit(['merge', '--quiet', '--no-edit', '-X', 'theirs', 'theirs'], root);
+  appendFileSync(join(root, 'README.md'), 'own line\n');
+
+  assert.deepEqual(session.stop(), QUIET);
+});
+
+test('counts no committed line of a file that git stores with other line ends', (t) => {
+  const root = makeRepo(t);
+
+  writeFileSync(join(root, '.gitattributes'), '* text eol=crlf\n');
+  commitOfOther(root, 'attributes');
+  writeFileSync(join(root, 'notes.txt'), 'a line\r\n'.repeat(OVER));
+  const session = openSession(t, root);
+
+  session.start();
+  commit(root, 'notes');
+
+  assert.deepEqual(session.stop(), QUIET);
+});
+
+test('counts no generated file past the bound, open or committed', (t) => {
+  const root = makeRepo(t);
+  const large = 'a line of data\n'.repeat(80_000);
+
+  writeFileSync(join(root, 'data.json'), 'a line\n');
+  commitOfOther(root, 'data');
+  const session = openSession(t, root);
+
+  session.start();
+  writeFileSync(join(root, 'data.json'), large);
+  const open = session.stop();
+
+  commit(root, 'data again');
+
+  assert.deepEqual([open, session.stop()], [QUIET, QUIET]);
+});
+
+test('counts no record of yapus in a folder below the root', (t) => {
+  const root = makeRepo(t);
+  const session = openSession(t, root);
+
+  session.start();
+  write(root, 'packages/app/.yapus/plans/2026-12/topic/plan.md', OVER);
+
+  assert.deepEqual(session.stop(), QUIET);
+});
+
+test('gives the count up where git knows too many changed files', (t) => {
+  const root = makeRepo(t);
+  const session = openSession(t, root);
+
+  session.start();
+  mkdirSync(join(root, 'data'));
+
+  for (let index = 0; index <= 10_000; index += 1) {
+    writeFileSync(join(root, 'data', String(index)), '');
+  }
+
+  const failed = session.stop();
+
+  rmSync(join(root, 'data'), { recursive: true });
+  write(root, 'src/a.ts', OVER);
+
+  assert.match(failed.stderr, /over 10000 files differ from HEAD/u);
+  assert.equal(session.stop().asked, undefined);
 });
 
 test('leaves a file out that was too large to read at the start or is now', (t) => {
@@ -436,6 +631,20 @@ test('asks nothing in another work tree than the one it counts in', (t) => {
   write(other, 'src/a.ts', OVER);
 
   assert.deepEqual(session.stop({ cwd: other }), QUIET);
+});
+
+test('goes on counting in its tree after a hunt that ended in another one', (t) => {
+  const root = makeRepo(t);
+  const other = makeRepo(t);
+  const session = openSession(t, root);
+
+  session.start();
+  write(root, 'src/a.ts', OVER);
+  session.stop();
+  session.stop({ cwd: other, stop_hook_active: true });
+  write(root, 'src/b.ts', OVER);
+
+  assert.equal(session.stop().asked, 2 * OVER);
 });
 
 test('ends quietly when the directory is gone', (t) => {
@@ -573,13 +782,17 @@ function write(root: string, path: string, lines: number): void {
   writeFileSync(join(root, path), 'a line\n'.repeat(lines));
 }
 
-function addLaunch(dataDir: string, sessionId: string): void {
+function addLaunch(
+  dataDir: string,
+  sessionId: string,
+  [subject, description] = ['orchestra:finisher', '[deep] S1 build'],
+): void {
   const file = join(dataDir, 'global', 'orchestra', 'agents.jsonl');
 
   mkdirSync(dirname(file), { recursive: true });
   appendFileSync(file, `${ JSON.stringify({
-    time: '2026-12-25T10:00:00.000Z', hook: 'launch', sessionId, subject: 'orchestra:finisher',
-    allowed: true, reason: '', description: '[deep] S1 build',
+    time: '2026-12-25T10:00:00.000Z', hook: 'launch', sessionId, subject,
+    allowed: true, reason: '', description,
   }) }\n`);
 }
 
@@ -600,7 +813,11 @@ function openSession(t: TestContext, root: string): Session {
     return { status, stderr, ...readRequest(stdout) };
   };
 
-  return { start: () => run('start'), stop: (more) => run('stop', more), dataDir: stateDirectory };
+  return {
+    start: (more) => run('start', more),
+    stop: (more) => run('stop', more),
+    dataDir: stateDirectory,
+  };
 }
 
 // The request a stop wrote, or nothing when the session may end.

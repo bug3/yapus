@@ -7,11 +7,14 @@ import { isRecord } from '../../../../shared/is-record.ts';
 import { isSessionOff } from '../../../shared/policy/is-session-off.ts';
 import { giveUp, isGivenUp, type Place } from '../read-baseline.ts';
 import { readPlace } from '../read-place.ts';
-import { getRequest } from './get-request.ts';
+import { getRequest, type Turn } from './get-request.ts';
 
 const PROGRAM = 'orchestra reread stop';
 const LIMIT_SECONDS = 5;
 const RUNNING = 'running';
+// The tasks whose end always starts another turn. A shell may be a server that
+// never ends.
+const AGENTS: readonly unknown[] = ['subagent', 'workflow'];
 const PLAN_MODE = 'plan';
 
 async function main(): Promise<void> {
@@ -25,12 +28,14 @@ async function main(): Promise<void> {
     const payload: unknown = JSON.parse(stdinText);
     const place = readPlace(payload, process.env);
 
-    if (place === undefined || !isTurnOver(payload)
+    const turn = readTurn(payload);
+
+    if (place === undefined || turn === undefined
       || isSessionOff(stdinText, place.dataDirectory)) {
       return;
     }
 
-    const reason = getRequestOrGiveUp(place);
+    const reason = getRequestOrGiveUp(place, turn);
 
     if (reason !== undefined) {
       writeSync(process.stdout.fd, `${ JSON.stringify({ decision: 'block', reason }) }\n`);
@@ -41,9 +46,9 @@ async function main(): Promise<void> {
 }
 
 // A tree git cannot count in time is left alone for the rest of the session.
-function getRequestOrGiveUp(place: Place): string | undefined {
+function getRequestOrGiveUp(place: Place, turn: Turn): string | undefined {
   try {
-    return isGivenUp(place) ? undefined : getRequest(place);
+    return isGivenUp(place) ? undefined : getRequest(place, turn);
   } catch (error) {
     giveUp(place);
 
@@ -60,12 +65,22 @@ function stop(detail: string): never {
   process.exit(2);
 }
 
-// Whether the work of the turn is over: no background task runs whose end
-// starts another turn, and the session may change files, as plan mode may not.
-function isTurnOver(payload: unknown): boolean {
-  return isRecord(payload) && payload.permission_mode !== PLAN_MODE
-    && !(Array.isArray(payload.background_tasks)
-      && payload.background_tasks.some((task) => isRecord(task) && task.status === RUNNING));
+// What the stop says of the turn, or undefined when its work is not over: an
+// agent runs, or the session may not change files, as in plan mode.
+function readTurn(payload: unknown): Turn | undefined {
+  if (!isRecord(payload) || payload.permission_mode === PLAN_MODE) {
+    return undefined;
+  }
+
+  const tasks = Array.isArray(payload.background_tasks) ? payload.background_tasks : [];
+  const running = tasks.filter(isRecord).filter(({ status }) => status === RUNNING);
+
+  return running.some(({ type }) => AGENTS.includes(type))
+    ? undefined
+    : {
+      commands: running.map(({ id }) => typeof id === 'string' ? id : ''),
+      isSentBack: payload.stop_hook_active === true,
+    };
 }
 
 await main();

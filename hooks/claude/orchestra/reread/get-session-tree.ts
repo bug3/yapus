@@ -109,10 +109,49 @@ export interface OwnCommit {
 }
 
 // The commits made in this checkout since the time, in seconds, oldest first,
-// whether HEAD still holds them or not. What a pull, a merge or a checkout
-// brings in is made elsewhere. A rebase makes a commit anew and keeps its
-// author, time and subject, so the first of the two alone counts.
+// that HEAD, a branch or a tag still holds: one that a reset or a rewrite
+// replaced is gone, and what it held stands in the next one or in the tree.
+// What a pull, a merge or a checkout brings in is made elsewhere. A rebase
+// keeps a commit's author, time and subject, so where a branch still holds the
+// commit it replayed, the first of the two alone counts.
 export function getOwnCommits(tree: SessionTree, seconds: number): OwnCommit[] {
+  const made = getMadeCommits(tree, seconds);
+
+  if (made.length === 0) {
+    return [];
+  }
+
+  const held = new Set(tree.read(['rev-list', `--max-age=${ String(seconds) }`,
+    'HEAD', '--branches', '--tags', '--remotes', '--']).split('\n'));
+  const bases = new Map<string, string>();
+  const seen = new Set<string>();
+
+  return made.flatMap(({ id, key, replaced }) => {
+    const base = replaced === undefined ? `${ id }^` : bases.get(replaced) ?? replaced;
+
+    bases.set(id, base);
+
+    if (!held.has(id) || seen.has(key)) {
+      return [];
+    }
+
+    seen.add(key);
+
+    return [{ id, lines: readNumstat(tree, [base, id]) }];
+  });
+}
+
+interface MadeCommit {
+  readonly id: string;
+  // What a rebase keeps of a commit.
+  readonly key: string;
+  // The commit an amend took the place of.
+  readonly replaced: string | undefined;
+}
+
+// Every commit the reflog of the checkout names as made since the time, oldest
+// first.
+function getMadeCommits(tree: SessionTree, seconds: number): MadeCommit[] {
   const entries = tree.read(['log', '--walk-reflogs', '--date=unix',
     '--format=%H%x09%gd%x09%at%x09%ae %s%x09%gs', 'HEAD', '--'])
     .split('\n')
@@ -128,26 +167,15 @@ export function getOwnCommits(tree: SessionTree, seconds: number): OwnCommit[] {
         move: move.join('\t'),
       };
     });
-  const made = entries
-    .map((entry, index) => ({ ...entry, before: entries[index + 1]?.id }))
-    .filter(({ time, author, move }) => time >= seconds && MADE_HERE.test(move)
-      && (author >= seconds || move.startsWith(AMEND)))
+
+  return entries
+    .map((entry, index) => ({
+      ...entry,
+      replaced: entry.move.startsWith(AMEND) ? entries[index + 1]?.id : undefined,
+    }))
+    .filter(({ time, author, move, replaced }) => time >= seconds && MADE_HERE.test(move)
+      && (author >= seconds || replaced !== undefined))
     .toReversed();
-  const seen = new Set<string>();
-
-  return made.flatMap(({ id, key, move, before }) => {
-    const isAmend = move.startsWith(AMEND);
-
-    if (!isAmend && seen.has(key)) {
-      return [];
-    }
-
-    seen.add(key);
-
-    const from = isAmend && before !== undefined ? before : `${ id }^`;
-
-    return [{ id, lines: readNumstat(tree, [from, id]) }];
-  });
 }
 
 function readNumstat(tree: SessionTree, commits: readonly string[]): PathLines {

@@ -4,7 +4,7 @@ import { writeRecord } from '../../../shared/files/write-record.ts';
 import { isRecord } from '../../../shared/is-record.ts';
 import { getSettingPath, type Leaf } from '../../../shared/settings/resolve-setting.ts';
 import { type CountStart, getCountStart, type KnownFiles } from './count-session-lines.ts';
-import { getSessionTree } from './get-session-tree.ts';
+import { getSessionTree, type SessionTree } from './get-session-tree.ts';
 
 const BASELINE: Leaf = { plugin: 'orchestra', name: 'reread.json' };
 const MS_PER_SECOND = 1000;
@@ -17,11 +17,13 @@ export interface Place {
   readonly env: NodeJS.ProcessEnv;
 }
 
-// What the session's change is counted from, in which work tree, and whether
-// the session was sent back for the change made since.
+// What the session's change is counted from, and in which work tree.
 export interface Baseline extends CountStart {
   readonly root: string;
-  readonly isAsked: boolean;
+  // The lines the session was sent back for, once it was.
+  readonly askedLines?: number | undefined;
+  // The background commands a stop has waited for already.
+  readonly awaited: readonly string[];
 }
 
 export function hasBaseline(place: Place): boolean {
@@ -42,11 +44,18 @@ export function giveUp(place: Place): void {
 // The session's baseline, or undefined when none stands or the file holds
 // none; the next stop then sets it anew.
 export function readBaseline(place: Place): Baseline | undefined {
-  const { root, seconds, files, unread, isAsked } = readFile(place) ?? {};
+  const { root, seconds, files, unread, awaited, askedLines } = readFile(place) ?? {};
 
   return typeof root === 'string' && typeof seconds === 'number' && isKnownFiles(files)
-    && isTextList(unread)
-    ? { root, seconds, files, unread, isAsked: isAsked === true }
+    && isTextList(unread) && isTextList(awaited)
+    ? {
+      root,
+      seconds,
+      files,
+      unread,
+      awaited,
+      askedLines: typeof askedLines === 'number' ? askedLines : undefined,
+    }
     : undefined;
 }
 
@@ -60,10 +69,15 @@ export function setBaseline(place: Place): void {
   const tree = getSessionTree(place.directory, place.env);
 
   if (tree !== undefined) {
-    const seconds = Math.floor(Date.now() / MS_PER_SECOND);
-
-    writeBaseline(place, { ...getCountStart(tree, seconds), root: tree.root, isAsked: false });
+    writeBaseline(place, makeBaseline(tree, []));
   }
+}
+
+// The baseline of the tree as it stands.
+export function makeBaseline(tree: SessionTree, awaited: readonly string[]): Baseline {
+  const seconds = Math.floor(Date.now() / MS_PER_SECOND);
+
+  return { ...getCountStart(tree, seconds), root: tree.root, awaited };
 }
 
 // The record as the file holds it, or undefined for one that is missing or

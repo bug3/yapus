@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { lstatSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import {
-  getDirtyLines, getNewPaths, getOwnCommits, type OwnCommit, type SessionTree,
+  getDirtyLines, getNewPaths, getOwnCommits, type SessionTree,
 } from './get-session-tree.ts';
 
 // The lines of each file that differed from its commit when the count began,
@@ -21,14 +21,18 @@ export interface CountStart {
 const LEFT_OUT = new RegExp([
   '\\.lock$', '\\.lockfile$', '\\.lock\\.json$', '\\.snap$',
   '(?:^|/)(?:package-lock|npm-shrinkwrap)\\.json$', '(?:^|/)pnpm-lock\\.yaml$', '(?:^|/)go\\.sum$',
-  '(?:^|/)__snapshots__/', '^\\.yapus/',
+  '(?:^|/)__snapshots__/', '(?:^|/)\\.yapus/',
 ].join('|'), 'u');
 // What one hook reads of files. A file past either bound is no text someone
 // wrote in one change, and is not read.
 const MAX_FILE_BYTES = 1024 * 1024;
 const MAX_READ_BYTES = 4 * MAX_FILE_BYTES;
+// More changed files than this are no change of a session but a folder git
+// should ignore, and looking at each would hold up every stop.
+const MAX_PATHS = 10_000;
 const HASH_LENGTH = 8;
 const MISSING = 'ENOENT';
+const NEW_FILE = 'new';
 
 // The lines of a file as hashes, or undefined for one that was not read.
 type Reader = (path: string) => readonly string[] | undefined;
@@ -36,9 +40,7 @@ type Reader = (path: string) => readonly string[] | undefined;
 // What the session's lines are counted from: the tree as it stands.
 export function getCountStart(tree: SessionTree, seconds: number): CountStart {
   const read = makeReader(tree.root);
-  const files = [...getDirtyLines(tree).map(([path]) => path), ...getNewPaths(tree)]
-    .filter(isCounted)
-    .map((path) => ({ path, lines: read(path) }));
+  const files = Array.from(getDirtyFiles(tree).keys(), (path) => ({ path, lines: read(path) }));
 
   return {
     seconds,
@@ -51,45 +53,63 @@ export function getCountStart(tree: SessionTree, seconds: number): CountStart {
 // The lines the session changed since the start, added and deleted ones
 // together: what each of its commits changed, and what differs from HEAD now.
 // A file that differed at the start already is compared with what it held
-// then, as it stands now or in the session's last commit of it.
+// then, in the first commit of the session that holds it or else as it stands
+// now; what came after that commit counts as in any other file.
 export function countSessionLines(tree: SessionTree, start: CountStart): number {
-  const commits = getOwnCommits(tree, start.seconds);
-  const dirtyLines = getDirtyLines(tree);
-  const newPaths = getNewPaths(tree);
-  const dirty = new Set([...dirtyLines.map(([path]) => path), ...newPaths]);
   const read = makeReader(tree.root);
-  const isKnown = (path: string) => Object.hasOwn(start.files, path)
-    || start.unread.includes(path);
-  const known = Object.entries(start.files)
-    .reduce((sum, [path, before]) =>
-      sum + countChange(before, (dirty.has(path)
-        ? read(path) : readCommitted(tree, commits, path)) ?? before), 0);
-  const added = newPaths.filter((path) => isCounted(path) && !isKnown(path))
-    .reduce((sum, path) => sum + (read(path)?.length ?? 0), 0);
+  const unread = new Set(start.unread);
+  const dirty = getDirtyFiles(tree);
+  const commits = getOwnCommits(tree, start.seconds)
+    .map(({ id, lines }) => ({ id, lines: new Map(lines) }));
+  const paths = new Set([...dirty.keys(), ...commits.flatMap(({ lines }) => [...lines.keys()])]);
 
-  return known + added + [...dirtyLines, ...commits.flatMap(({ lines }) => lines)]
-    .filter(([path]) => isCounted(path) && !isKnown(path))
-    .reduce((sum, [, lines]) => sum + lines, 0);
+  return Array.from(paths)
+    .filter((path) => isCounted(path) && !unread.has(path) && !isLarge(tree, path))
+    .reduce((sum, path) => {
+      const before = Object.hasOwn(start.files, path) ? start.files[path] : undefined;
+      const own = commits.filter(({ lines }) => lines.has(path));
+      const [first] = own;
+
+      if (before !== undefined && first === undefined) {
+        return sum + countChange(before, read(path) ?? before);
+      }
+
+      const isKnown = before !== undefined && first !== undefined;
+      const known = isKnown ? countChange(before, readCommitted(tree, first.id, path)) : 0;
+      const committed = own.slice(isKnown ? 1 : 0)
+        .reduce((lines, commit) => lines + (commit.lines.get(path) ?? 0), 0);
+      const now = dirty.get(path) ?? 0;
+
+      return sum + known + committed + (now === NEW_FILE ? read(path)?.length ?? 0 : now);
+    }, 0);
 }
 
-// The lines of a file in the last commit of the session that changed it, or
-// undefined when none did: a file that a stash or a checkout took away was not
-// changed.
-function readCommitted(
-  tree: SessionTree,
-  commits: readonly OwnCommit[],
-  path: string,
-): readonly string[] | undefined {
-  const last = commits.findLast(({ lines }) => lines.some(([name]) => name === path));
+// The files that differ from HEAD and count, each with its changed lines, or
+// NEW_FILE for one git does not know.
+function getDirtyFiles(tree: SessionTree): Map<string, number | typeof NEW_FILE> {
+  const files = new Map<string, number | typeof NEW_FILE>(getDirtyLines(tree));
 
-  if (last === undefined) {
-    return undefined;
+  for (const path of getNewPaths(tree)) {
+    files.set(path, NEW_FILE);
   }
 
-  // The listing is empty for a file the commit deleted.
-  const isHeld = tree.read(['ls-tree', '--name-only', '-z', last.id, '--', path]) !== '';
+  if (files.size > MAX_PATHS) {
+    throw new Error(`over ${ String(MAX_PATHS) } files differ from HEAD`);
+  }
 
-  return isHeld ? hashLines(tree.read(['cat-file', 'blob', `${ last.id }:${ path }`])) : [];
+  return new Map(Array.from(files).filter(([path]) => isCounted(path)));
+}
+
+// The lines of a file in a commit, none for one the commit deleted.
+function readCommitted(tree: SessionTree, commit: string, path: string): readonly string[] {
+  const isHeld = tree.read(['ls-tree', '--name-only', '-z', commit, '--', path]) !== '';
+
+  return isHeld ? hashLines(tree.read(['cat-file', 'blob', `${ commit }:${ path }`])) : [];
+}
+
+// Whether the file stands in the tree past the bound of one file.
+function isLarge(tree: SessionTree, path: string): boolean {
+  return (lstatSync(join(tree.root, path), { throwIfNoEntry: false })?.size ?? 0) > MAX_FILE_BYTES;
 }
 
 function isCounted(path: string): boolean {
@@ -140,7 +160,8 @@ function makeReader(root: string): Reader {
   };
 }
 
+// Git may store other line ends than the tree holds, so they are left out.
 function hashLines(text: string): string[] {
-  return text === '' ? [] : text.replace(/\n$/u, '').split('\n').map((line) =>
+  return text === '' ? [] : text.replace(/\r?\n$/u, '').split(/\r?\n/u).map((line) =>
     createHash('sha256').update(line).digest('base64').slice(0, HASH_LENGTH));
 }
