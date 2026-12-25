@@ -33,9 +33,9 @@ Quote the person's own words that set the scope, mark your inferences as yours, 
 
 Do not split the launch to pass the check. A larger limit or another plan is their decision.
 
-## ORCH-7. Before you report a change of more than 150 lines as done, have orchestra:diff-reviewer read it once.
+## ORCH-7. Before you report a change of more than 150 lines as done, hunt for its defects yourself.
 
-Count the session's changes, committed or not, without a finisher's commits. Give it the diff in a file and the acceptance criteria. Repair the defects it names, let the oracle pass, and have the diff of this first repair read once, with those defects and the criteria. Report what you repair after that as not read again. When a review returns no verdict, the change is not done: tell the person why. Leave the nits unless they ask for them.
+When you end your turn, a hook sends you back once with the steps of the hunt. Do each of them then, not from memory: a look at the diff finds little. No hook asks in an /afk run, once a slice was given away, outside the session's first work tree or where git fails: have orchestra:diff-reviewer read the change once and repair what it names. Report later repairs as not read again. Without its verdict the change is not done: tell the person why.
 
 ## ORCH-8. Ask the person every question in the question box (AskUserQuestion), in plain text where there is none, the most consequential first. Say in the question what it is about, and in each option what changes for them.
 
