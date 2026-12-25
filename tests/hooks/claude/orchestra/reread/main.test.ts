@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import {
-  appendFileSync, chmodSync, mkdirSync, readdirSync, readFileSync, writeFileSync,
+  appendFileSync, chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync,
+  writeFileSync,
 } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { type TestContext, test } from 'node:test';
@@ -474,6 +475,25 @@ test('starts no program that the config of the repository names', (t) => {
   write(root, 'README.md', OVER);
 
   assert.deepEqual([session.stop().asked, readdirSync(markers)], [OVER + 1, []]);
+});
+
+test('fetches no object that a partial clone lacks', (t) => {
+  const root = makeRepo(t);
+  const marker = join(makeTempDir(t), 'fetched');
+  const blob = runGit(['rev-parse', 'HEAD:README.md'], root).trim();
+  const session = openSession(t, root);
+
+  session.start();
+  runGit(['config', 'core.repositoryFormatVersion', '1'], root);
+  runGit(['config', 'extensions.partialClone', 'origin'], root);
+  runGit(['config', 'remote.origin.promisor', 'true'], root);
+  runGit(['config', 'remote.origin.url', `ext::touch ${ marker }`], root);
+  runGit(['config', 'protocol.ext.allow', 'always'], root);
+  rmSync(join(root, '.git', 'objects', blob.slice(0, 2), blob.slice(2)), { force: true });
+  write(root, 'README.md', OVER);
+  session.stop();
+
+  assert.equal(existsSync(marker), false);
 });
 
 test('sets a damaged baseline anew', (t) => {

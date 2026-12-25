@@ -1,6 +1,6 @@
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
-import { runGitWithin } from '../../../shared/git/run-git.ts';
+import { runGitWithin, withoutGitVariables } from '../../../shared/git/run-git.ts';
 
 // What all git calls of one hook may take together. Past it the hook gives
 // up, so that no session starts or ends slowly for it.
@@ -15,6 +15,9 @@ const UNDER_WAY = [
 const QUIET = [
   '--no-optional-locks', '-c', 'core.fsmonitor=false', '-c', 'log.showSignature=false',
 ] as const;
+// Set in the environment and not as an option, which git before 2.45 refuses:
+// a partial clone fetches no missing object while a session starts or ends.
+const NO_FETCH = { GIT_NO_LAZY_FETCH: '1' } as const;
 const NO_PROGRAMS = ['--no-ext-diff', '--no-textconv', '--no-renames'] as const;
 // The reflog lines of a commit made in this checkout: none of a merge, and of
 // a rebase the replayed commits alone.
@@ -49,7 +52,11 @@ export function getSessionTree(
       throw new Error(`git took over ${ String(LIMIT_MS) } ms`);
     }
 
-    return runGitWithin(left)([...QUIET, ...args], cwd, env);
+    return runGitWithin(left, (all) => ({ ...withoutGitVariables(all), ...NO_FETCH }))(
+      [...QUIET, ...args],
+      cwd,
+      env,
+    );
   };
 
   if (!existsSync(directory)) {
