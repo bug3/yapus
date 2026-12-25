@@ -81,7 +81,7 @@ On request, `/contextus:deep-dive` gathers and checks the context of a large tas
 ### Independent Review
 
 - **Plan review** - before any edit, a subagent that never saw the conversation judges a plan such as one that touches more than one module or a public interface.
-- **Diff review** - a subagent returns APPROVE or REWORK on a finished diff: each slice that changes a file outside the plan's directory, and outside a plan a change of more than 150 lines.
+- **Diff review** - a subagent returns APPROVE or REWORK on a finished diff: each slice that changes a file outside the plan's directory. Outside a plan, a session that changed more than 150 lines is sent back once, before it ends, to hunt for the defects of its own change.
 - **Bug hunt** - `/orchestra:bug-hunt on` adds Claude Code's `/code-review` on a plan's whole change once a count of its changed lines passes a limit; off by default.
 - **Hybrid mode** - if you have the Codex CLI and a ChatGPT sign-in, `/orchestra:hybrid on` sets Codex beside the Claude agents, for example for a design of its own, a second diagnosis or a part of the build; the briefs and what Codex opens go to OpenAI; off by default. [More](https://yapus.dev/orchestra#hybrid-mode)
 
