@@ -76,7 +76,7 @@ Update the pages for people that the repairs made false.
 
 ## 8. Have it read
 
-Launch one `orchestra:diff-reviewer` on the whole diff, with the paths of `inventory.json` and `research.md` and these criteria: every finding marked `repair` is repaired and nothing else changed but the tests that hold those words, the notes and the pages; each order can be obeyed together with the others; each can be obeyed with the tools its reader holds; the notes say what the inventory and the research say. Name no conclusion of yours. Repair what it finds, as ORCH-7 says.
+Launch one `orchestra:diff-reviewer` on the whole diff, with the paths of `inventory.json` and `research.md` and these criteria: every finding marked `repair` is repaired and nothing else changed but the tests that hold those words, the notes and the pages; each order can be obeyed together with the others; each can be obeyed with the tools its reader holds; the notes say what the inventory and the research say. Name no conclusion of yours. Repair the defects it names, leave the nits, and have the diff of the repair read once.
 
 ## 9. Land
 
