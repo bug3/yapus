@@ -35,7 +35,7 @@ Do not split the launch to pass the check. A larger limit or another plan is the
 
 ## ORCH-7. Before you report a change of more than 150 lines as done, hunt for its defects yourself.
 
-When you end your turn, a hook sends you back once with the steps of the hunt. Do each of them then, not from memory: a look at the diff finds little. Name to the person what the hunt repaired and what stays open. No hook asks in an /afk run, once a slice was given away, or outside the session's first work tree: have orchestra:diff-reviewer read the change once and repair what it names. Without its verdict the change is not done: tell the person why.
+When you end your turn, a hook sends you back once with the steps of the hunt. Do each of them then, not from memory: a look at the diff finds little. No hook asks in an /afk run, once a slice was given away, outside the session's first work tree or where git fails: have orchestra:diff-reviewer read the change once and repair what it names. Report later repairs as not read again. Without its verdict the change is not done: tell the person why.
 
 ## ORCH-8. Ask the person every question in the question box (AskUserQuestion), in plain text where there is none, the most consequential first. Say in the question what it is about, and in each option what changes for them.
 
