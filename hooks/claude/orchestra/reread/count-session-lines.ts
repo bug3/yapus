@@ -78,13 +78,13 @@ export function countSessionLines(tree: SessionTree, start: CountStart): number 
 
 // The files that differ from HEAD and count, new ones too.
 function getOpenPaths(tree: SessionTree): string[] {
-  const paths = [...getDirtyPaths(tree), ...getNewPaths(tree)];
+  const paths = new Set([...getDirtyPaths(tree), ...getNewPaths(tree)]);
 
-  if (paths.length > MAX_PATHS) {
+  if (paths.size > MAX_PATHS) {
     throw new Error(`over ${ String(MAX_PATHS) } files differ from HEAD`);
   }
 
-  return paths.filter(isCounted);
+  return Array.from(paths).filter(isCounted);
 }
 
 function readAt(tree: SessionTree, commit: string, paths: readonly string[]): Reader {

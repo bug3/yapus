@@ -20,8 +20,8 @@ const MS_PER_SECOND = 1000;
 
 // What a stop says of the turn it ends.
 export interface Turn {
-  // The ids of the commands that run in the background.
-  readonly commands: readonly string[];
+  // The ids of the background tasks that run and are no agents.
+  readonly others: readonly string[];
   // Whether a Stop hook sent the session back at the stop before.
   readonly isSentBack: boolean;
 }
@@ -29,7 +29,7 @@ export interface Turn {
 // The text that sends the session back to hunt for the defects of what it
 // changed, or undefined when it may end. It is asked once for a change: the
 // stop after it counts the hunt as made and starts the next count there.
-export function getRequest(place: Place, { commands, isSentBack }: Turn): string | undefined {
+export function getRequest(place: Place, { others, isSentBack }: Turn): string | undefined {
   const baseline = readBaseline(place);
 
   if (baseline === undefined) {
@@ -46,7 +46,7 @@ export function getRequest(place: Place, { commands, isSentBack }: Turn): string
     return undefined;
   }
 
-  const started = commands.filter((id) => !baseline.awaited.includes(id));
+  const started = others.filter((id) => !baseline.awaited.includes(id));
   const awaited = [...baseline.awaited, ...started];
 
   if (hadRun(place, baseline) || (baseline.askedLines !== undefined && isSentBack)) {
@@ -55,12 +55,16 @@ export function getRequest(place: Place, { commands, isSentBack }: Turn): string
     return undefined;
   }
 
-  // A command's end may start another turn, so the stop that first finds it
-  // waits for it. One that still runs at the next stop, such as a server, does
+  // The end of a command may start another turn, so the stop that first finds
+  // one waits for it. One that still runs at the next stop, such as a server, does
   // not hold the hunt up again.
   if (started.length > 0) {
     writeBaseline(place, { ...baseline, awaited });
 
+    return undefined;
+  }
+
+  if (hasReviewedSlice(place)) {
     return undefined;
   }
 
@@ -74,7 +78,7 @@ export function getRequest(place: Place, { commands, isSentBack }: Turn): string
     return undefined;
   }
 
-  if (lines <= LINES_LIMIT || hasReviewedSlice(place)) {
+  if (lines <= LINES_LIMIT) {
     return undefined;
   }
 

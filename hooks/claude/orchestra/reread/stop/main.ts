@@ -12,9 +12,9 @@ import { getRequest, type Turn } from './get-request.ts';
 const PROGRAM = 'orchestra reread stop';
 const LIMIT_SECONDS = 5;
 const RUNNING = 'running';
-// The one kind of background task that may never end, such as a server; the
-// end of any other, such as an agent, starts another turn.
-const COMMAND = 'shell';
+// The background tasks that end, and whose end starts another turn. Any other,
+// such as a server or a monitor, may run as long as the session.
+const AGENTS: readonly unknown[] = ['subagent', 'workflow'];
 const PLAN_MODE = 'plan';
 const GIVEN_UP = 'this session is asked for no hunt, so have a large change of it reviewed';
 
@@ -80,10 +80,10 @@ function readTurn(payload: unknown): Turn | undefined {
   const tasks = Array.isArray(payload.background_tasks) ? payload.background_tasks : [];
   const running = tasks.filter(isRecord).filter(({ status }) => status === RUNNING);
 
-  return running.some(({ type }) => type !== COMMAND)
+  return running.some(({ type }) => AGENTS.includes(type))
     ? undefined
     : {
-      commands: running.map(({ id }) => typeof id === 'string' ? id : ''),
+      others: running.map(({ id }) => typeof id === 'string' ? id : ''),
       isSentBack: payload.stop_hook_active === true,
     };
 }

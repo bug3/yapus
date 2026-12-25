@@ -166,10 +166,10 @@ test('waits while an agent runs, at every stop', (t) => {
   );
 });
 
-test('waits for a background command at one stop', (t) => {
+test('waits for a background task that is no agent at one stop', (t) => {
   const root = makeRepo(t);
   const session = openSession(t, root);
-  const server = { id: 'b1', type: 'shell', status: 'running' };
+  const server = { id: 'b1', type: 'monitor', status: 'running' };
   const suite = { id: 'b2', type: 'shell', status: 'running' };
 
   session.start();
@@ -761,6 +761,18 @@ test('starts no program that the config of the repository names', (t) => {
   assert.deepEqual([session.stop().asked, readdirSync(markers)], [OVER + 1, []]);
 });
 
+test('names no file to the person when git is killed', (t) => {
+  const root = makeRepo(t);
+  const bin = makeTempDir(t);
+  const session = openSession(t, root, { PATH: `${ bin }:${ process.env.PATH ?? '' }` });
+
+  session.start();
+  write(root, 'src/a.ts', OVER);
+  writeFileSync(join(bin, 'git'), '#!/bin/sh\nkill -9 $$\n', { mode: 0o755 });
+
+  assert.match(session.stop().notice ?? '', /reread stop: git rev-parse: killed by SIGKILL; /u);
+});
+
 test('starts no program that the config of a submodule names', (t) => {
   const root = makeRepo(t);
   const inner = makeRepo(t);
@@ -908,7 +920,7 @@ function addLaunch(
   }) }\n`);
 }
 
-function openSession(t: TestContext, root: string): Session {
+function openSession(t: TestContext, root: string, changed: NodeJS.ProcessEnv = {}): Session {
   const { env, stateDirectory } = makeStateDirs(t, { plugin: 'orchestra', origin: 'inline' });
   const run = (hook: 'start' | 'stop', more: Readonly<Record<string, unknown>> = {}): Run => {
     const { status, stdout, stderr } = spawnWithInput(
@@ -916,7 +928,7 @@ function openSession(t: TestContext, root: string): Session {
       [join(REREAD, hook, 'main.ts')],
       {
         encoding: 'utf8',
-        env,
+        env: { ...env, ...changed },
         input: JSON.stringify({ session_id: SESSION, cwd: root, ...more }),
         timeout: SUBPROCESS_TIMEOUT_MS,
       },

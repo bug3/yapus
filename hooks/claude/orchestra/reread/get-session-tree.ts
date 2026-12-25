@@ -1,5 +1,6 @@
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
+import { getFirstLine } from '../../../shared/get-first-line.ts';
 import { runGitWithin, withoutGitVariables } from '../../../shared/git/run-git.ts';
 import { readAddedFiles } from './read-added-files.ts';
 
@@ -61,11 +62,18 @@ export function getSessionTree(
       throw new Error(`git took over ${ String(LIMIT_MS) } ms`);
     }
 
-    return runGitWithin(left, (all) => ({ ...withoutGitVariables(all), ...NO_FETCH }))(
-      [...QUIET, ...args],
-      cwd,
-      env,
-    );
+    try {
+      return runGitWithin(left, (all) => ({ ...withoutGitVariables(all), ...NO_FETCH }))(
+        [...QUIET, ...args],
+        cwd,
+        env,
+      );
+    } catch (error) {
+      // The message holds every argument, and those may name thousands of files.
+      const cause = getFirstLine(error).split(': ').at(-1) ?? '';
+
+      throw new Error(`git ${ args[0] ?? '' }: ${ cause }`, { cause: error });
+    }
   };
 
   if (!existsSync(directory)) {

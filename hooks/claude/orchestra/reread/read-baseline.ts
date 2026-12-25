@@ -22,7 +22,7 @@ export interface Baseline extends CountStart {
   readonly root: string;
   // The lines the session was sent back for, once it was.
   readonly askedLines?: number | undefined;
-  // The background commands a stop has waited for already.
+  // The background tasks a stop has waited for already.
   readonly awaited: readonly string[];
 }
 
