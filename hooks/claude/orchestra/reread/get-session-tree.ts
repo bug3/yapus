@@ -24,7 +24,11 @@ const QUIET = [
 // Set in the environment and not as an option, which git before 2.45 refuses:
 // a partial clone fetches no missing object while a session starts or ends.
 const NO_FETCH = { GIT_NO_LAZY_FETCH: '1' } as const;
-const NO_PROGRAMS = ['--no-ext-diff', '--no-textconv', '--no-renames'] as const;
+// A submodule holds no text of its own to count, and to look into one git runs
+// there under the submodule's config.
+const DIFF = [
+  'diff', '--no-ext-diff', '--no-textconv', '--ignore-submodules=all', '--no-renames',
+] as const;
 // The reflog lines of a commit made in this checkout: none of a merge, and of
 // a rebase the replayed commits alone.
 const MADE_HERE = new RegExp([
@@ -199,12 +203,12 @@ export function readTexts(
   // come in one call, each as one block of added lines.
   const empty = tree.read(['hash-object', '-t', 'tree', '/dev/null']).trim();
 
-  return readAddedFiles(tree.read(['diff', ...NO_PROGRAMS, '--no-color', '--unified=0',
+  return readAddedFiles(tree.read([...DIFF, '--no-color', '--unified=0',
     '--src-prefix=a/', '--dst-prefix=b/', empty, commit, '--', ...paths]));
 }
 
 function readPaths(tree: SessionTree, commits: readonly string[]): string[] {
-  return splitNames(tree.read(['diff', ...NO_PROGRAMS, '--name-only', '-z', ...commits, '--']));
+  return splitNames(tree.read([...DIFF, '--name-only', '-z', ...commits, '--']));
 }
 
 function splitNames(text: string): string[] {

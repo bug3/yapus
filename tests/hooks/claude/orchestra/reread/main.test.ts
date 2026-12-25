@@ -761,6 +761,34 @@ test('starts no program that the config of the repository names', (t) => {
   assert.deepEqual([session.stop().asked, readdirSync(markers)], [OVER + 1, []]);
 });
 
+test('starts no program that the config of a submodule names', (t) => {
+  const root = makeRepo(t);
+  const inner = makeRepo(t);
+  const markers = makeTempDir(t);
+  const mark = (name: string) => `touch ${ join(markers, name) }; false`;
+
+  runGit(
+    ['-c', 'protocol.file.allow=always', 'submodule', '--quiet', 'add', inner, 'inner'],
+    root,
+  );
+  commitOfOther(root, 'submodule');
+  runGit(['config', 'diff.submodule', 'diff'], root);
+  runGit(['config', 'core.fsmonitor', mark('fsmonitor')], join(root, 'inner'));
+  runGit(['config', 'diff.external', mark('external')], join(root, 'inner'));
+  const session = openSession(t, root);
+
+  session.start();
+  write(root, 'inner/README.md', OVER);
+  runGit(['-c', 'core.fsmonitor=false', '-c', 'user.name=t', '-c', 'user.email=t@example.invalid',
+    'commit', '--quiet', '--no-verify', '--all', '-m', 'work inside'], join(root, 'inner'));
+  runGit(['-c', 'core.fsmonitor=false', 'add', 'inner'], root);
+  write(root, 'inner/README.md', 1);
+  write(root, 'src/a.ts', OVER);
+  rmSync(join(markers, 'fsmonitor'), { force: true });
+
+  assert.deepEqual([session.stop().asked, readdirSync(markers)], [OVER, []]);
+});
+
 test('fetches no object that a partial clone lacks', (t) => {
   const root = makeRepo(t);
   const marker = join(makeTempDir(t), 'fetched');
