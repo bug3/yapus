@@ -1,4 +1,4 @@
-import { existsSync, lstatSync, mkdtempSync, realpathSync, rmSync } from 'node:fs';
+import { existsSync, lstatSync, mkdtempSync, readFileSync, realpathSync, rmSync } from 'node:fs';
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { isRecord } from '../../../shared/is-record.ts';
 import { type Fields, field } from '../../../shared/files/read-record.ts';
@@ -15,6 +15,11 @@ const DISABLED = [
 const SHELL = 'shell_tool';
 // The platforms where a writing worker's sandbox was measured to block a write outside it.
 const PLATFORMS: readonly string[] = ['darwin'];
+// The profile's instruction files, which Codex loads even with project_doc_max_bytes=0.
+const GLOBAL_INSTRUCTIONS = ['AGENTS.override.md', 'AGENTS.md'] as const;
+const MAX_INSTRUCTION_BYTES = 1024 * 1024;
+// Codex uses Unicode White_Space. String.trim treats U+0085 and U+FEFF differently.
+const HAS_CONTENT = /\P{White_Space}/v;
 
 export const ISOLATION = 'isolation';
 
@@ -28,6 +33,8 @@ type Folder = Extract<Access, { kind: 'folder' }>;
 
 export interface Worker {
   readonly title?: string;
+  // An isolated worker's thread is ephemeral and takes no title, whatever its task names.
+  readonly isIsolated?: boolean;
   readonly server: Server;
   readonly threadId: string;
   readonly close: () => Promise<void>;
@@ -38,7 +45,8 @@ interface Opening {
   readonly onFallback?: (selection: Selection) => string;
   readonly selection: Selection;
   readonly instructions: string;
-  // A titled worker's thread stays in the client's history, its title ending in its state.
+  // A titled worker's thread stays in the client's history, its title ending in its state,
+  // unless global instructions require an isolated thread.
   readonly title?: string;
   // Codex's hosted web search, apart from the sandbox's network: disabled unless named.
   readonly webSearch?: string;
@@ -58,10 +66,11 @@ export type Ending = 'done' | 'failed' | 'cancelled';
 // before then, and failed otherwise; the job takes the state its caller hears here, which a
 // titled thread's last title names.
 export async function endWorker(
-  worker: Pick<Worker, 'server' | 'threadId' | 'title'>, task: Opening, isDone: boolean,
+  worker: Pick<Worker, 'server' | 'threadId' | 'title' | 'isIsolated'>,
+  task: Opening, isDone: boolean,
 ): Promise<void> {
   const { cancel } = task;
-  const title = worker.title ?? task.title;
+  const title = worker.isIsolated === true ? undefined : worker.title ?? task.title;
   let state: Ending = isDone ? 'done' : 'failed';
 
   if (!isDone && cancel?.aborted === true) {
@@ -80,6 +89,26 @@ export async function endWorker(
 
 function unverified(part: string): Error {
   return new Error(`Isolation unverified: ${ part }`, { cause: ISOLATION });
+}
+
+// Codex ignores whitespace-only files. Never send their contents to a job. An uncertain
+// source takes the isolated path, and the client must still attest to an empty source list.
+function hasGlobalInstructions(profile: string): boolean {
+  return GLOBAL_INSTRUCTIONS.some((name) => {
+    try {
+      const file = join(profile, name);
+      const found = lstatSync(file, { throwIfNoEntry: false });
+
+      if (found === undefined) {
+        return false;
+      }
+
+      return !found.isFile() || found.size > MAX_INSTRUCTION_BYTES
+        || HAS_CONTENT.test(readFileSync(file, 'utf8'));
+    } catch {
+      return true;
+    }
+  });
 }
 
 // A dangling link also gives ENOENT from realpath, but its target is unknown.
@@ -272,6 +301,8 @@ export async function openWorker(
   const access = task.access ?? { kind: 'read-only' };
   const isFolder = access.kind === 'folder';
   const disabled = DISABLED.filter((feature) => !isFolder || feature !== SHELL);
+  const hasGlobal = hasGlobalInstructions(profile);
+  const isIsolated = !isFolder && webSearch === 'disabled' && hasGlobal;
 
   if (!['read-only', 'workspace-write', 'danger-full-access'].includes(request.mode)) {
     throw new Error('Unknown parent permissions');
@@ -279,6 +310,17 @@ export async function openWorker(
 
   if (isFolder && !PLATFORMS.includes(process.platform)) {
     throw unverified('platform');
+  }
+
+  // The existing folder fallback returns a proposal or the runner's command. Explicit
+  // isolation can serve a proposal but has no shell with which to write or run a check.
+  if (isFolder && hasGlobal) {
+    throw unverified('global instructions');
+  }
+
+  if (hasGlobal && webSearch !== 'disabled') {
+    throw new Error('Cannot isolate web search from global Codex instructions. '
+      + 'Use a Codex profile without global instructions for a web worker.');
   }
 
   // The server starts and reads its config in an empty folder of its own, so nothing a
@@ -317,7 +359,7 @@ export async function openWorker(
     const isSearching = webSearch !== 'disabled';
     const host = {
       env: childEnv, cwd: neutral, signal: opening.signal, cli: desktopCli ?? 'codex',
-      args: isSearching ? args : [...args, ...search],
+      args: isSearching ? args : [...args, ...search], isExperimental: isIsolated,
     };
 
     // An update can replace the desktop executable while the session is open.
@@ -381,6 +423,11 @@ export async function openWorker(
       title = task.onFallback?.(selection) ?? title;
     }
 
+    if (isIsolated) {
+      // An isolated thread is ephemeral, so it cannot be named, not even by a fallback.
+      title = undefined;
+    }
+
     if (isFolder) {
       const { layers } = await server.call('config/read', { cwd, includeLayers: true });
 
@@ -402,10 +449,19 @@ export async function openWorker(
         exclude_slash_tmp: true, exclude_tmpdir_env_var: true,
       }, projects: { [onDisk(cwd) ?? cwd]: { trust_level: 'untrusted' } } },
     } : { sandbox: 'read-only' };
+    // The empty developer instructions replace any the user's config holds.
+    const isolation = isIsolated ? {
+      isolatedDynamicTools: true, environments: [], developerInstructions: '',
+    } : {};
     const started = await server.call('thread/start', {
       cwd, model, modelProvider: provider, approvalPolicy: 'never', ...sandbox,
-      ephemeral: isEphemeral, baseInstructions: task.instructions,
+      ephemeral: isEphemeral, baseInstructions: task.instructions, ...isolation,
     });
+
+    if (isIsolated && started.isolatedDynamicTools !== true) {
+      throw new Error('Cannot verify a clean read-only worker: '
+        + 'Codex did not confirm a thread isolated from the global instructions');
+    }
 
     if (isFolder) {
       verifyAccess(started, access, process.platform);
@@ -444,11 +500,14 @@ export async function openWorker(
     await verifyServers(server, thread);
     signal.throwIfAborted();
 
-    return { server, threadId: thread, close, ...title === undefined ? {} : { title } };
+    return {
+      server, threadId: thread, close, ...title === undefined ? {} : { title },
+      ...isIsolated ? { isIsolated } : {},
+    };
   } catch (error) {
     if (connection !== undefined && threadId !== undefined) {
       await endWorker({
-        server: connection, threadId, ...title === undefined ? {} : { title },
+        server: connection, threadId, isIsolated, ...title === undefined ? {} : { title },
       }, task, false);
     }
 

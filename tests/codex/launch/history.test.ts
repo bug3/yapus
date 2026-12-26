@@ -105,6 +105,38 @@ test('a fresh client can open both named workers after their directories are gon
     }
   });
 
+const GLOBAL_MARKER = 'fixture-global-direction';
+
+test('a reader starts without copying global instructions or tools from the parent',
+  live, async (t) => {
+    const lab = makeLab(t);
+
+    writeFileSync(join(lab.cwd, 'src/count.ts'), 'export const count = 7;\n');
+    writeFileSync(join(lab.codex, 'AGENTS.md'), GLOBAL_MARKER);
+
+    const probe = await runScenario(lab, readers, {
+      install: () => installYapus(lab, 'orchestra'),
+    });
+    const parent = /"thread_id":"([^"]+)"/.exec(probe.log)?.[1];
+
+    assert.ok(parent !== undefined);
+    assert.equal(probe.messages[0]?.includes(GLOBAL_MARKER), true);
+
+    const { jobs } = snapshot(join(codexRuntime(lab.env, parent), 'orchestra'));
+
+    assert.deepEqual(jobs.map((job) => job.verdict), ['DONE', 'DONE'],
+      JSON.stringify(jobs.map(({ state, text }) => ({ state, text }))));
+
+    for (const { criteria } of READERS) {
+      const worker = probe.messages.findIndex((message) =>
+        message.includes(criteria) && !message.includes('fixture-task'));
+
+      assert.ok(worker > 0);
+      assert.equal(probe.messages[worker]?.includes(GLOBAL_MARKER), false);
+      assert.deepEqual(JSON.parse(probe.tools[worker] ?? '[]'), []);
+    }
+  });
+
 const PAGE = 'https://arxiv.org/abs/1706.03762';
 
 function researcher({ messages }: Probe): Step {

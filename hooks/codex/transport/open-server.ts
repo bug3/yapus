@@ -1,6 +1,6 @@
 import { spawn } from 'node:child_process';
-import { createInterface } from 'node:readline';
 import { isRecord } from '../../shared/is-record.ts';
+import { readLines } from './read-lines.ts';
 
 type Fields = Readonly<Record<string, unknown>>;
 
@@ -10,6 +10,8 @@ interface Connection {
   readonly cwd: string;
   readonly args?: readonly string[];
   readonly signal?: AbortSignal;
+  // Lets this connection use the app-server's experimental fields; off when absent.
+  readonly isExperimental?: boolean;
 }
 
 export interface Server {
@@ -33,7 +35,6 @@ export async function openServer(
   const child = spawn(cli, ['app-server', '--stdio', ...connection.args ?? []], {
     cwd, env, stdio: ['pipe', 'pipe', 'ignore'],
   });
-  const lines = createInterface({ input: child.stdout });
   const pending = new Map<number, Pending>();
   const stopped = new Promise<void>((resolve) => child.once('close', () => {
     fail(new Error('Codex app-server closed'));
@@ -129,7 +130,12 @@ export async function openServer(
 
   child.on('error', fail);
   child.stdin.on('error', fail);
-  lines.on('line', (line) => {
+  child.stdout.on('error', fail);
+  readLines(child.stdout, (line) => {
+    if (isClosed) {
+      return;
+    }
+
     try {
       receive(line);
     } catch {
@@ -141,6 +147,7 @@ export async function openServer(
   try {
     await call('initialize', {
       clientInfo: { name: 'yapus', title: 'Yapus', version: '1.0.0' },
+      ...connection.isExperimental === true ? { capabilities: { experimentalApi: true } } : {},
     });
     send({ method: 'initialized' });
 

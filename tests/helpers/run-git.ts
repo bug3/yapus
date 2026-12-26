@@ -1,7 +1,7 @@
 import { execFileSync } from 'node:child_process';
 
 const GIT_VARIABLE_PREFIX = 'GIT_';
-const AGENT_VARIABLE = 'CLAUDECODE';
+const AGENT_VARIABLES = new Set(['CLAUDECODE', 'CODEX_THREAD_ID']);
 const ISOLATION: NodeJS.ProcessEnv = {
   GIT_CONFIG_GLOBAL: '/dev/null',
   GIT_CONFIG_NOSYSTEM: '1',
@@ -21,7 +21,7 @@ const TIMEOUT_MS = 10000;
 // Inside a git hook, git exports GIT_DIR, GIT_INDEX_FILE and similar, which
 // send a child git call to the outer repository; the machine's global config
 // (excludes, default branch, identity) changes results too. The returned
-// environment has neither, and no CLAUDECODE, which marks an agent's push.
+// environment has neither. Git fixtures set their own agent markers.
 export function getGitEnv(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
   return { ...dropHookVariables(env), ...ISOLATION };
 }
@@ -30,7 +30,7 @@ export function getGitEnv(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
 // caller sees it: the caller's git config stays, from its files (global, XDG,
 // system) and from the environment (GIT_CONFIG_PARAMETERS, GIT_CONFIG_COUNT
 // with its key and value pairs), so its excludes hold, and the hook's other
-// variables and CLAUDECODE go as in getGitEnv.
+// variables and parent agent markers go as in getGitEnv.
 export function getCallerGitEnv(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
   const callerConfig = Object.entries(env).filter(([name]) => isCallerConfig(name));
 
@@ -50,7 +50,7 @@ export function runGit(args: readonly string[], cwd: string): string {
 
 function dropHookVariables(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
   const kept = Object.entries(env)
-    .filter(([name]) => !name.startsWith(GIT_VARIABLE_PREFIX) && name !== AGENT_VARIABLE);
+    .filter(([name]) => !name.startsWith(GIT_VARIABLE_PREFIX) && !AGENT_VARIABLES.has(name));
 
   return Object.fromEntries(kept);
 }

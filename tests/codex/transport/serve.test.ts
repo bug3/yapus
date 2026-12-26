@@ -17,6 +17,15 @@ function serveLines(input: string): { replies: unknown[]; status: number | null 
   return { replies, status: run.status };
 }
 
+test('literal Unicode separators in an MCP packet belong to its JSON string', () => {
+  const id = 'a\u2028b\u2029c';
+  const packet = JSON.stringify({ jsonrpc: '2.0', id, method: 'ping' });
+  const served = serveLines(`${ packet }\r\n${ PING }`);
+
+  assert.deepEqual(served.replies, [{ ...PONG, id }, PONG]);
+  assert.equal(served.status, 0);
+});
+
 test('the MCP server skips blank and whitespace lines and answers a later ping', () => {
   const served = serveLines(`\n   \t\n${ PING }\n`);
 

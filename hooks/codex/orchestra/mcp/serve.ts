@@ -1,7 +1,7 @@
-import { createInterface } from 'node:readline';
 import { getFirstLine } from '../../../shared/get-first-line.ts';
 import { isRecord } from '../../../shared/is-record.ts';
 import type { Fields } from '../../../shared/files/read-record.ts';
+import { readLines } from '../../transport/read-lines.ts';
 import { dispatch, type Jobs } from '../jobs/dispatch.ts';
 import { invocation } from '../register.ts';
 import { getTools } from './get-tools.ts';
@@ -11,22 +11,33 @@ const INVALID_REQUEST = -32600;
 
 export async function serve(env: NodeJS.ProcessEnv): Promise<void> {
   const jobs: Jobs = new Map();
-  const input = createInterface({ input: process.stdin });
+  const done = Promise.withResolvers<undefined>();
   const stop = () => {
-    for (const controller of jobs.values()) {
-      controller.abort();
-    }
-
-    input.close();
+    process.stdin.pause();
+    done.resolve(undefined);
   };
 
   process.once('SIGTERM', stop);
   process.once('SIGINT', stop);
-  input.once('close', stop);
-
-  for await (const line of input) {
+  readLines(process.stdin, (line) => {
     if (line.trim() !== '') {
       take(line, jobs, env);
+    }
+  });
+  process.stdin.once('end', stop);
+  process.stdin.once('close', stop);
+  process.stdin.once('error', done.reject);
+
+  try {
+    await done.promise;
+  } finally {
+    // Keep the one-shot signal handlers while cancelled jobs close their child processes.
+    process.stdin.off('end', stop);
+    process.stdin.off('close', stop);
+    process.stdin.off('error', done.reject);
+
+    for (const controller of jobs.values()) {
+      controller.abort();
     }
   }
 }
