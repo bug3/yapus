@@ -18,6 +18,8 @@ const PLATFORMS: readonly string[] = ['darwin'];
 // The profile's instruction files, which Codex loads even with project_doc_max_bytes=0.
 const GLOBAL_INSTRUCTIONS = ['AGENTS.override.md', 'AGENTS.md'] as const;
 const MAX_INSTRUCTION_BYTES = 1024 * 1024;
+// Codex uses Unicode White_Space. String.trim treats U+0085 and U+FEFF differently.
+const HAS_CONTENT = /\P{White_Space}/v;
 
 export const ISOLATION = 'isolation';
 
@@ -102,7 +104,7 @@ function hasGlobalInstructions(profile: string): boolean {
       }
 
       return !found.isFile() || found.size > MAX_INSTRUCTION_BYTES
-        || readFileSync(file, 'utf8').trim() !== '';
+        || HAS_CONTENT.test(readFileSync(file, 'utf8'));
     } catch {
       return true;
     }

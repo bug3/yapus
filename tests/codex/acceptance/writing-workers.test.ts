@@ -262,7 +262,7 @@ test('global instructions send a builder to a proposal and keep runner work loca
 test('a blank global file keeps the builder in a writing folder', FOLDER, async (t) => {
   const lab = makeLab(t);
 
-  writeFileSync(join(lab.codex, 'AGENTS.md'), ' \t\n');
+  writeFileSync(join(lab.codex, 'AGENTS.md'), ' \t\n\u0085');
 
   const { jobs } = await exercise(lab, start(BUILDER), EDIT);
 

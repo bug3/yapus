@@ -182,6 +182,20 @@ test('web search cannot inherit global directions or start a turn', async (t) =>
   assert.equal(existsSync(log), false);
 });
 
+test('Codex counts a byte order mark alone as a global instruction source', async (t) => {
+  const lab = makeLab(t);
+  const request = parent(lab);
+  const log = join(lab.root, 'calls');
+
+  writeFileSync(join(lab.codex, 'AGENTS.override.md'), '\uFEFF');
+  fakeServer(lab, log, { given: 'live' });
+  await assert.rejects(runTurn(request, {
+    selection: request, timeout: 5000, input: 'q', instructions: 'test', webSearch: 'live',
+    signal: new AbortController().signal, started: () => assert.fail(),
+  }), /global.*instructions/i);
+  assert.equal(existsSync(log), false);
+});
+
 test('starts no worker whose web search differs from its role', async (t) => {
   const lab = makeLab(t);
   const request = parent(lab);
