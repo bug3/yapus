@@ -149,6 +149,25 @@ test('a label with a note keeps the label as the answer and the note beside it',
     ['Patch (Recommended)', 'user_note: keep the old tests', 'took-recommended']);
 });
 
+test('the startup notice agrees with the handling of asynchronous answers', (t) => {
+  const { send, rows, say, decide } = fixture(t);
+  const start = send('SessionStart', {});
+
+  say('choose a scope');
+  const sent = send('PostToolUse', {
+    tool_name: 'request_user_input_async', tool_input: { questions: [ROUTE] },
+    tool_response: JSON.stringify({ accepted: true }),
+  });
+  const text = '<send_user_message_question_reply>Rewrite</send_user_message_question_reply>';
+  const reply = say(text);
+
+  assert.match(JSON.stringify(start), /request_user_input_async/v);
+  assert.match(JSON.stringify(sent), /unverified/v);
+  assert.match(JSON.stringify(reply), /unverified/v);
+  assert.deepEqual(rows(), []);
+  assert.throws(() => decide('agree', '--choice', 'Rewrite', '--quote', 'Rewrite'), /No typed/v);
+});
+
 test('a declined box or a wrapped reply writes no row and stays unverified', (t) => {
   const { send, rows, say, cwd } = fixture(t);
 
