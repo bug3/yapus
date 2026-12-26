@@ -98,6 +98,24 @@ test('E14 a fresh reviewer sees the actual defect with one launch for two reques
     assert.equal(oracle(lab), '12,NaN,2');
   });
 
+test('a review with global settings retains its diff and rules without those settings',
+  live, async (t) => {
+    const lab = makeLab(t);
+    const marker = 'fixture-review-preference';
+
+    writeFileSync(join(lab.codex, 'AGENTS.md'), marker);
+    prepare(lab, true);
+
+    const probe = await runScenario(lab, script, { install: installYapus });
+
+    check(probe, 'REWORK');
+    assert.equal(probe.messages[0]?.includes(marker), true);
+    const child = probe.messages.find((body) => !body.includes('fixture-task'));
+
+    assert.equal(child?.includes(marker), false);
+    assert.match(probe.messages.at(-1) ?? '', /index becomes the radix/);
+  });
+
 test('E14 a fresh review of the repair approves the independently checked result',
   live, async (t) => {
     const lab = makeLab(t);

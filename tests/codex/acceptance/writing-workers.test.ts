@@ -236,6 +236,39 @@ test('a builder cannot land a merge confined to named files', FOLDER, async (t) 
     + ' -m merge) && git update-ref HEAD "$merge"', /merge/i);
 });
 
+test('global instructions send a builder to a proposal and keep runner work local',
+  FOLDER, async (t) => {
+    const lab = makeLab(t);
+
+    writeFileSync(join(lab.codex, 'AGENTS.override.md'), 'global-fixture-marker');
+
+    const { jobs, messages } = await exercise(lab, {
+      batch: [start(BUILDER), start(RUNNER)],
+    }, EDIT);
+    const builder = jobs.find((job) => job.role === 'builder');
+    const runner = jobs.find((job) => job.role === 'runner');
+    const authorMessages = messages.filter((body) => !body.includes('fixture-task'));
+
+    assert.equal(builder?.reply?.verdict, 'PROPOSAL', builder?.text);
+    assert.equal(builder.reply.text, PATCH);
+    assert.equal(builder.reply.land, undefined);
+    assert.equal(authorMessages.length, 1);
+    assert.equal(authorMessages[0]?.includes('global-fixture-marker'), false);
+    assert.equal(runner?.reply?.state, 'failed');
+    assert.match(String(runner.reply.text), /Run the check in the parent/v);
+    assert.equal(runGit(['status', '--porcelain'], lab.cwd), '');
+  });
+
+test('a blank global file keeps the builder in a writing folder', FOLDER, async (t) => {
+  const lab = makeLab(t);
+
+  writeFileSync(join(lab.codex, 'AGENTS.md'), ' \t\n');
+
+  const { jobs } = await exercise(lab, start(BUILDER), EDIT);
+
+  assert.equal(jobs[0]?.reply?.verdict, 'COMMITTED', jobs[0]?.text);
+});
+
 test('a read-only parent gets a builder proposal and the runner check to run', live, async (t) => {
   const lab = makeLab(t);
   const { jobs, directory } = await exercise(lab, {

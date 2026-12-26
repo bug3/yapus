@@ -146,6 +146,42 @@ test('verifies persistence and the saved title before sending any worker input',
   assert.doesNotMatch(readFileSync(log, 'utf8'), /thread\/name\/set|turn\/start/);
 });
 
+test('requires explicit isolation before a brief with global instructions', async (t) => {
+  const lab = makeLab(t);
+  const request = parent(lab);
+  const log = join(lab.root, 'calls');
+
+  writeFileSync(join(lab.codex, 'AGENTS.md'), 'private-marker');
+  fakeServer(lab, log);
+  const cli = join(lab.cwd, 'codex');
+
+  // A client that accepts the new option but omits its acknowledgement.
+  writeFileSync(cli, readFileSync(cli, 'utf8').replace(
+    '...params, thread: worker',
+    '...params, isolatedDynamicTools: undefined, thread: { ...worker, ephemeral: true }',
+  ));
+  await assert.rejects(runTurn(request, {
+    selection: request, title: 'orchestra:reader', timeout: 5000,
+    input: 'private task', instructions: 'test',
+    signal: new AbortController().signal, started: () => assert.fail(),
+  }), /did not confirm a thread isolated/v);
+  assert.doesNotMatch(readFileSync(log, 'utf8'), /turn\/start|thread\/name\/set/v);
+});
+
+test('web search cannot inherit global directions or start a turn', async (t) => {
+  const lab = makeLab(t);
+  const request = parent(lab);
+  const log = join(lab.root, 'calls');
+
+  writeFileSync(join(lab.codex, 'AGENTS.md'), 'personal instruction');
+  fakeServer(lab, log, { given: 'live' });
+  await assert.rejects(runTurn(request, {
+    selection: request, timeout: 5000, input: 'private task', instructions: 'test',
+    webSearch: 'live', signal: new AbortController().signal, started: () => assert.fail(),
+  }), /global.*instructions/i);
+  assert.equal(existsSync(log), false);
+});
+
 test('starts no worker whose web search differs from its role', async (t) => {
   const lab = makeLab(t);
   const request = parent(lab);

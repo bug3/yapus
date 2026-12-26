@@ -10,6 +10,8 @@ interface Connection {
   readonly cwd: string;
   readonly args?: readonly string[];
   readonly signal?: AbortSignal;
+  // Lets this connection use the app-server's experimental fields; off when absent.
+  readonly isExperimental?: boolean;
 }
 
 export interface Server {
@@ -145,6 +147,7 @@ export async function openServer(
   try {
     await call('initialize', {
       clientInfo: { name: 'yapus', title: 'Yapus', version: '1.0.0' },
+      ...connection.isExperimental === true ? { capabilities: { experimentalApi: true } } : {},
     });
     send({ method: 'initialized' });
 
