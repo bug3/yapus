@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { mkdirSync, writeFileSync } from 'node:fs';
-import { uptime } from 'node:os';
+import os from 'node:os';
 import { join } from 'node:path';
-import { test } from 'node:test';
+import { test, type TestContext } from 'node:test';
 import { agentReport } from '../../../hooks/codex/orchestra/commands/agent-report.ts';
 import { runCheck } from '../../../hooks/codex/orchestra/commands/run-check.ts';
 import { setOption } from '../../../hooks/codex/orchestra/commands/set-option.ts';
@@ -42,16 +42,18 @@ const START = {
 const BASE = 'a'.repeat(40);
 const HEAD = 'b'.repeat(40);
 const HOUR_MS = 3600000;
-const MACHINE_START = Date.now() - uptime() * 1000;
+const UPTIME_SECONDS = 3600;
+const MACHINE_START = Date.now() - UPTIME_SECONDS * 1000;
 const BEFORE_START = MACHINE_START - HOUR_MS;
 // Within the time the clock may be off by.
 const JUST_BEFORE_START = MACHINE_START - 30000;
 
 // Writes the time and the controller of every job's last record, as a ledger read after a
 // restart holds them. The controller's pid is in use by default, by the test's own parent.
-function backdate(directory: string, { updated, pid = process.ppid }: {
+function backdate(t: TestContext, directory: string, { updated, pid = process.ppid }: {
   readonly updated: number; readonly pid?: number;
 }): void {
+  t.mock.method(os, 'uptime', () => UPTIME_SECONDS);
   const { jobs, ...rest } = snapshot(directory);
 
   writeRecord(ledger(directory), {
@@ -425,13 +427,61 @@ test('writes a job unknown once its controller process is gone and keeps its res
     assert.equal(agentReport(dir).pending, 1);
   });
 
+test('an unknown boot time preserves paths, limits and later restart evidence', async (t) => {
+  const lab = makeLab(t);
+  const dir = join(lab.root, 'orchestra');
+  const { id } = reserve(dir, START);
+  const { pid } = spawnSync(process.execPath, ['--version']);
+
+  assert.ok(pid > 0);
+  backdate(t, dir, { updated: 0, pid });
+  const clock = t.mock.method(os, 'uptime', () => {
+    throw Object.assign(new Error('no boot clock'), { code: 'ERR_SYSTEM_ERROR' });
+  });
+
+  assert.equal((await dispatch(call(lab, 'status', id), new Map())).state, 'unknown');
+  assert.equal(snapshot(dir).jobs[0]?.updated, 0);
+  assert.equal(reserve(dir, { ...START, call: 'again' }).kind, 'busy');
+  assert.equal(reserve(dir, { ...START, call: 'spent', limit: 1 }).kind, 'over-limit');
+  clock.mock.restore();
+  assert.equal(reserve(dir, { ...START, call: 'recovered' }).kind, 'reserved');
+  assert.equal(snapshot(dir).jobs[0]?.state, 'failed');
+});
+
+test('a completed job from an older controller retains its result', (t) => {
+  const dir = join(makeLab(t).root, 'orchestra');
+  const { id } = reserve(dir, START);
+
+  settle(dir, id, { generation: 1, state: 'completed', text: 'done' });
+  backdate(t, dir, { updated: BEFORE_START });
+  const clock = t.mock.method(os, 'uptime', () => UPTIME_SECONDS);
+
+  assert.equal(reserve(dir, { ...START, call: 'again' }).kind, 'reserved');
+  const [first] = snapshot(dir).jobs;
+
+  assert.equal(first?.state, 'completed');
+  assert.equal(first.text, 'done');
+  assert.equal(clock.mock.callCount(), 0);
+});
+
+test('current and completed jobs need no boot clock', (t) => {
+  const dir = join(makeLab(t).root, 'orchestra');
+  const clock = t.mock.method(os, 'uptime', () => assert.fail('unexpected boot time read'));
+  const { id } = reserve(dir, START);
+
+  assert.equal(reserve(dir, { ...START, call: 'overlap' }).kind, 'busy');
+  settle(dir, id, { generation: 1, state: 'completed' });
+  assert.equal(reserve(dir, { ...START, call: 'again' }).kind, 'reserved');
+  assert.equal(clock.mock.callCount(), 0);
+});
+
 test('frees the place of a job that a restart of the machine ended', async (t) => {
   const lab = makeLab(t);
   const dir = join(lab.root, 'orchestra');
   const { id } = reserve(dir, START);
 
   settle(dir, id, { generation: 1, state: 'running', thread: 'lost' });
-  backdate(dir, { updated: BEFORE_START });
+  backdate(t, dir, { updated: BEFORE_START });
 
   const reply = await dispatch(call(lab, 'status', id), new Map());
 
@@ -447,7 +497,7 @@ test('starts a job once a restart ended every job that held a place', (t) => {
 
   reserve(dir, { ...START, paths: ['src/first.ts'] });
   reserve(dir, { ...START, call: 'second', paths: ['src/second.ts'] });
-  backdate(dir, { updated: BEFORE_START });
+  backdate(t, dir, { updated: BEFORE_START });
 
   assert.equal(reserve(dir, { ...START, call: 'third' }).kind, 'reserved');
 });
@@ -458,7 +508,7 @@ test('frees a job left unknown before the restart', (t) => {
   const { id } = reserve(dir, START);
 
   settle(dir, id, { generation: 1, state: 'unknown' });
-  backdate(dir, { updated: BEFORE_START });
+  backdate(t, dir, { updated: BEFORE_START });
 
   assert.equal(reserve(dir, { ...START, call: 'again' }).kind, 'reserved');
 });
@@ -469,7 +519,7 @@ test('frees a job written just before a quick restart once its controller is gon
   const { pid } = spawnSync(process.execPath, ['--version']);
 
   reserve(dir, START);
-  backdate(dir, { updated: JUST_BEFORE_START, pid });
+  backdate(t, dir, { updated: JUST_BEFORE_START, pid });
 
   assert.equal(reserve(dir, { ...START, call: 'again' }).kind, 'reserved');
 });
@@ -479,7 +529,7 @@ test('keeps a job this controller runs, whatever the clock says', (t) => {
   const dir = join(lab.root, 'orchestra');
 
   reserve(dir, START);
-  backdate(dir, { updated: BEFORE_START, pid: process.pid });
+  backdate(t, dir, { updated: BEFORE_START, pid: process.pid });
 
   assert.equal(reserve(dir, { ...START, call: 'again' }).kind, 'busy');
 });
@@ -489,7 +539,7 @@ test('keeps a native job written before the restart', (t) => {
   const dir = join(lab.root, 'orchestra');
 
   reserve(dir, { ...START, route: 'native' });
-  backdate(dir, { updated: BEFORE_START });
+  backdate(t, dir, { updated: BEFORE_START });
 
   assert.equal(reserve(dir, { ...START, call: 'again' }).kind, 'busy');
 });
@@ -518,7 +568,7 @@ test('lets the work of a job that a restart ended be handed over', async (t) => 
   } });
 
   settle(dir, id, { generation: 1, state: 'running', thread: 'lost' });
-  backdate(dir, { updated: BEFORE_START });
+  backdate(t, dir, { updated: BEFORE_START });
   // The work record holds the pid of the same controller.
   writeRecord(join(workDirectory(store), `${ work.id }.json`),
     { ...workRecord(store, work.id), processes: [process.ppid] });
@@ -537,7 +587,7 @@ test('frees the place of a lost job whose work record is gone', (t) => {
   } as const;
 
   reserve(dir, START);
-  backdate(dir, { updated: BEFORE_START });
+  backdate(t, dir, { updated: BEFORE_START });
   const { jobs, ...rest } = snapshot(dir);
 
   writeRecord(ledger(dir), { ...rest, jobs: jobs.map((job) => ({ ...job, slot })) });

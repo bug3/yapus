@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { existsSync } from 'node:fs';
-import { uptime } from 'node:os';
+import os from 'node:os';
 import { join } from 'node:path';
 import { workDirectory, workRecord } from '../../../shared/history/work-record.ts';
 import { workSlot, type WorkSlot } from '../../../shared/history/work-slot.ts';
@@ -222,21 +222,46 @@ export function isOrphaned(job: Job): boolean {
   }
 }
 
-// Whether the machine restarted after the job was last written. That ended its controller and
-// its worker both, whatever process holds the pid now. A job of this very process runs, also
-// after the clock was set forward.
-function isLost(job: Job): boolean {
-  const started = Date.now() - uptime() * SECOND_MS;
+function needsClock(job: Job): boolean {
+  return job.pid !== undefined && job.pid !== process.pid && isPending(job);
+}
 
-  return job.pid !== undefined && job.pid !== process.pid && isPending(job)
-    && job.updated < started
-    && (job.updated < started - CLOCK_MARGIN_MS || isOrphaned(job));
+// A sandbox can deny the boot clock. An unknown boot time cannot release a reservation.
+function machineStart(): number | undefined {
+  let seconds: number;
+
+  try {
+    seconds = os.uptime();
+  } catch (error) {
+    if (isRecord(error) && ['ERR_SYSTEM_ERROR', 'EPERM', 'EACCES'].includes(String(error.code))) {
+      return undefined;
+    }
+
+    throw error;
+  }
+
+  return Number.isFinite(seconds) && seconds >= 0 ? Date.now() - seconds * SECOND_MS : undefined;
 }
 
 // Fails every job a restart of the machine ended, which no process is left to settle. Each
 // keeps its launch and its folder and gives back its place, its paths and its work slot.
 export function endLost(directory: string): void {
-  if (!readLedger(directory).jobs.some(isLost)) {
+  const initial = readLedger(directory);
+
+  if (!initial.jobs.some(needsClock)) {
+    return;
+  }
+
+  const started = machineStart();
+
+  if (started === undefined) {
+    return;
+  }
+
+  const isLost = (job: Job) => needsClock(job) && job.updated < started
+    && (job.updated < started - CLOCK_MARGIN_MS || isOrphaned(job));
+
+  if (!initial.jobs.some(isLost)) {
     return;
   }
 
@@ -381,7 +406,9 @@ export function settle(directory: string, id: string, change: Change): boolean {
       transmit?.();
     }
 
-    const updated = { ...old, ...fields, updated: Date.now() };
+    // Finding a missing controller is no evidence the job ran after the last reboot.
+    const seen = change.state === 'unknown' && old.pid !== undefined ? old.updated : Date.now();
+    const updated = { ...old, ...fields, updated: seen };
 
     if ((old.slot !== undefined || old.role === 'claude')
       && old.state === 'reserved' && isRefund(updated)) {
