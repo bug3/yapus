@@ -32,6 +32,13 @@ test('drops the git variables and isolates the git config', () => {
   });
 });
 
+test('keeps a parent Codex thread out of an isolated git call', () => {
+  const env = getGitEnv({ CODEX_THREAD_ID: 'parent', PATH: '/usr/bin' });
+
+  assert.equal('CODEX_THREAD_ID' in env, false);
+  assert.equal(env.PATH, '/usr/bin');
+});
+
 test('drops CLAUDECODE', () => {
   const env = getGitEnv({ CLAUDECODE: '1', PATH: '/usr/bin' });
 
@@ -41,6 +48,7 @@ test('drops CLAUDECODE', () => {
 test('keeps the caller\'s git config and drops the other git variables', () => {
   const env = getCallerGitEnv({
     CLAUDECODE: '1',
+    CODEX_THREAD_ID: 'parent',
     GIT_DIR: '/outer/.git',
     GIT_CONFIG_GLOBAL: '/home/.gitconfig',
     GIT_CONFIG_NOSYSTEM: '1',
