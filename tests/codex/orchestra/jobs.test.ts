@@ -448,6 +448,28 @@ test('an unknown boot time preserves paths, limits and later restart evidence', 
   assert.equal(snapshot(dir).jobs[0]?.state, 'failed');
 });
 
+test('a forward wall clock step cannot release another live controller', (t) => {
+  const dir = join(makeLab(t).root, 'orchestra');
+  const now = Date.now();
+
+  reserve(dir, START);
+  backdate(t, dir, { updated: now });
+  t.mock.method(Date, 'now', () => now + 2 * HOUR_MS);
+
+  assert.equal(reserve(dir, { ...START, call: 'again' }).kind, 'busy');
+  assert.equal(snapshot(dir).jobs[0]?.state, 'reserved');
+});
+
+test('zero uptime is insufficient evidence of a reboot', (t) => {
+  const dir = join(makeLab(t).root, 'orchestra');
+
+  reserve(dir, START);
+  backdate(t, dir, { updated: BEFORE_START });
+  t.mock.method(os, 'uptime', () => 0);
+
+  assert.equal(reserve(dir, { ...START, call: 'again' }).kind, 'busy');
+});
+
 test('a completed job from an older controller retains its result', (t) => {
   const dir = join(makeLab(t).root, 'orchestra');
   const { id } = reserve(dir, START);

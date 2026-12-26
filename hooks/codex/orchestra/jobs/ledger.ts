@@ -240,7 +240,16 @@ function machineStart(): number | undefined {
     throw error;
   }
 
-  return Number.isFinite(seconds) && seconds >= 0 ? Date.now() - seconds * SECOND_MS : undefined;
+  // A forward clock correction observed since this process started can move the
+  // estimated boot past a live controller. Use monotonic time only to veto recovery.
+  const now = Date.now();
+  const advanced = now - (performance.timeOrigin + performance.now());
+
+  if (!Number.isFinite(seconds) || seconds <= 0 || advanced > CLOCK_MARGIN_MS) {
+    return undefined;
+  }
+
+  return now - seconds * SECOND_MS;
 }
 
 // Fails every job a restart of the machine ended, which no process is left to settle. Each
