@@ -179,9 +179,10 @@ const SOURCES = [
     "id": "openalex",
     "kind": "papers",
     "hosts": ["api.openalex.org"],
-    "use": "scholarly works of every field, with citation counts",
+    "use": "scholarly works of every field, with citation counts, and by DOI their abstract and free copy; 100 searches a day per address",
     "templates": [
-      "https://api.openalex.org/works?search={terms}&per-page={n}&select=id,doi,title,publication_year,cited_by_count"
+      "https://api.openalex.org/works?search={terms}&per-page={n}&select=id,doi,title,publication_year,cited_by_count",
+      "https://api.openalex.org/works/doi:{doi}?select=title,publication_year,abstract_inverted_index,best_oa_location"
     ]
   },
   {
@@ -228,6 +229,34 @@ const SOURCES = [
     "use": "biology and medicine preprints by DOI; the server is biorxiv or medrxiv",
     "templates": [
       "https://api.biorxiv.org/details/{server}/{doi}/na/json"
+    ]
+  },
+  {
+    "id": "ntrs",
+    "kind": "papers",
+    "hosts": ["ntrs.nasa.gov"],
+    "use": "reports of NASA with their plain text, such as those of its Software Engineering Laboratory",
+    "templates": [
+      "https://ntrs.nasa.gov/api/citations/search?q={terms}&page.size={n}",
+      "https://ntrs.nasa.gov/api/citations/{id}/downloads/{id}.txt"
+    ]
+  },
+  {
+    "id": "hal",
+    "kind": "papers",
+    "hosts": ["api.archives-ouvertes.fr"],
+    "use": "papers deposited in HAL, with abstracts and free copies",
+    "templates": [
+      "https://api.archives-ouvertes.fr/search/?q={terms}&rows={n}&wt=json&fl=title_s,uri_s,producedDateY_i,abstract_s,fileMain_s"
+    ]
+  },
+  {
+    "id": "jina-reader",
+    "kind": "papers",
+    "hosts": ["r.jina.ai"],
+    "use": "the text of a free PDF, set before its address, which a claim then cites whole; 20 requests a minute per address",
+    "templates": [
+      "https://r.jina.ai/{url}"
     ]
   },
   {
@@ -457,6 +486,15 @@ const SOURCES = [
     "use": "posts on lemmy.world",
     "templates": [
       "https://lemmy.world/api/v3/search?q={terms}&type_=Posts&limit={n}"
+    ]
+  },
+  {
+    "id": "never-work-in-theory",
+    "kind": "overviews",
+    "hosts": ["neverworkintheory.org"],
+    "use": "short reviews of papers that studied how software is built, 2011 to 2024, by topic",
+    "templates": [
+      "https://neverworkintheory.org/category/"
     ]
   },
   {
